@@ -1,0 +1,2384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Terranix Clockify Dashboard</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- ApexCharts CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+
+  <style>
+    :root {
+      --bg-primary: #ffffff;
+      --bg-secondary: #f9fafb;
+      --bg-card: #ffffff;
+      --border-color: #000000;
+      --text-primary: #000000;
+      --text-secondary: #4b5563;
+      --accent-blue: #000000;
+      --accent-green: #000000;
+      --accent-amber: #000000;
+      --accent-purple: #000000;
+      --card-blur: none;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      font-size: 14.7px; /* 11pt min text size */
+    }
+
+    header {
+      background-color: var(--bg-primary);
+      backdrop-filter: var(--card-blur);
+      border-bottom: 1px solid var(--border-color);
+      padding: 1.25rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .brand-logo {
+      width: 2rem;
+      height: 2rem;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .brand-title {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .nav-tabs {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      padding: 0.6rem 1.2rem;
+      border-radius: 0.5rem;
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 14.7px; /* 11pt */
+      transition: all 0.2s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-primary);
+      background-color: rgba(0, 0, 0, 0.05);
+    }
+
+    .tab-btn.active {
+      color: var(--text-primary);
+      background-color: rgba(59, 130, 246, 0.15);
+      border-color: rgba(59, 130, 246, 0.3);
+    }
+
+    main {
+      flex: 1;
+      padding: 2rem;
+      max-width: 1600px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .tab-content {
+      display: none;
+      animation: fadeIn 0.3s ease-in-out;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* KPIs Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      backdrop-filter: var(--card-blur);
+      border: 1px solid var(--border-color);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+      background: var(--accent-blue);
+    }
+
+    .kpi-card.green::before { background: var(--accent-green); }
+    .kpi-card.amber::before { background: var(--accent-amber); }
+    .kpi-card.purple::before { background: var(--accent-purple); }
+
+    .kpi-title {
+      font-size: 14.7px; /* 11pt */
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.5rem;
+    }
+
+    .kpi-value {
+      font-size: 1.9rem;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+    }
+
+    .kpi-subtext {
+      font-size: 14.7px; /* 11pt */
+      color: var(--text-secondary);
+    }
+
+    /* Dashboard Layout Grid */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    @media (min-width: 1024px) {
+      .dashboard-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .span-2 {
+        grid-column: span 2;
+      }
+    }
+
+    .chart-card {
+      background: var(--bg-card);
+      backdrop-filter: var(--card-blur);
+      border: 1px solid var(--border-color);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      min-height: 380px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .chart-title-container {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chart-title {
+      font-size: 1.35rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .chart-subtext {
+      font-size: 14.7px; /* 11pt */
+      font-style: italic;
+      color: var(--text-secondary);
+      margin-top: 0.25rem;
+      font-weight: normal;
+    }
+
+    .chart-actions {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    select, input {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      padding: 0.6rem 1.2rem;
+      border-radius: 0.5rem;
+      font-size: 14.7px; /* 11pt */
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--accent-blue);
+    }
+
+    .chart-wrapper {
+      flex: 1;
+      position: relative;
+    }
+
+    /* Searchable Dropdown Components */
+    .multiselect-dropdown {
+      position: relative;
+      display: inline-block;
+      width: 320px;
+    }
+
+    .multiselect-header {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      padding: 0.6rem 1.2rem;
+      border-radius: 0.5rem;
+      font-size: 14.7px; /* 11pt */
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+    }
+
+    .multiselect-list {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      width: 100%;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 0.5rem;
+      margin-top: 0.25rem;
+      z-index: 1000;
+      max-height: 250px;
+      overflow-y: auto;
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+      padding: 0.5rem;
+    }
+
+    .multiselect-list.open {
+      display: block;
+    }
+
+    .multiselect-search {
+      width: 100%;
+      margin-bottom: 0.5rem;
+      padding: 0.4rem 0.8rem;
+    }
+
+    .multiselect-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 0.75rem;
+      cursor: pointer;
+      font-size: 14.7px; /* 11pt */
+      border-radius: 0.25rem;
+    }
+
+    .multiselect-item:hover {
+      background-color: rgba(0, 0, 0, 0.05);
+    }
+
+    .multiselect-item input {
+      margin: 0;
+      width: auto;
+    }
+
+    /* Table / Lists Styling */
+    .table-container {
+      overflow-x: auto;
+      margin-top: 1rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 14.7px; /* 11pt */
+    }
+
+    th {
+      color: var(--text-secondary);
+      font-weight: 600;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 14.7px; /* 11pt */
+    }
+
+    td {
+      padding: 1rem;
+      border-bottom: 1px solid var(--border-color);
+      color: var(--text-primary);
+      font-size: 14.7px; /* 11pt */
+    }
+
+    tr:hover td {
+      background-color: rgba(0, 0, 0, 0.02);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.5rem;
+      border-radius: 0.25rem;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .badge-blue {
+      background-color: rgba(37, 99, 235, 0.1);
+      color: #2563eb;
+    }
+
+    .badge-green {
+      background-color: rgba(5, 150, 105, 0.1);
+      color: #059669;
+    }
+
+    /* Project Budget Tab Styles */
+    .filter-row {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .filter-row input, .filter-row select {
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      padding: 0.6rem 1rem;
+      border-radius: 0.5rem;
+      font-size: 14.7px;
+      outline: none;
+    }
+    .filter-row input:focus, .filter-row select:focus {
+      border-color: var(--accent-blue);
+    }
+    .progress-cell {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .progress-bar-bg {
+      background: rgba(0, 0, 0, 0.1);
+      border-radius: 9999px;
+      height: 8px;
+      width: 100px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      border-radius: 9999px;
+      transition: width 0.3s ease;
+    }
+    .overage-text {
+      color: #ef4444;
+      font-weight: 600;
+    }
+    .remaining-text {
+      color: var(--accent-green);
+    }
+    th.sortable {
+      cursor: pointer;
+      user-select: none;
+    }
+    th.sortable:hover {
+      color: var(--text-primary);
+      background-color: rgba(0, 0, 0, 0.02);
+    }
+
+    .sync-btn {
+      background-color: #06b6d4;
+      border: none;
+      color: #0f172a;
+      padding: 0.6rem 1.2rem;
+      font-size: 14.7px;
+      font-weight: 600;
+      border-radius: 0.375rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: background-color 0.2s ease;
+    }
+
+    .sync-btn:hover {
+      background-color: #0891b2;
+    }
+
+    .sync-btn:disabled {
+      background-color: var(--border-color);
+      color: var(--text-secondary);
+      cursor: not-allowed;
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(15, 23, 42, 0.3);
+      border-top-color: #0f172a;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      display: none;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-logo">🕒</div>
+      <div class="brand-title">Terranix Clockify Dashboard</div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 1.5rem;">
+      <nav class="nav-tabs">
+        <button class="tab-btn active" onclick="switchTab('overview')">Overview</button>
+        <button class="tab-btn" onclick="switchTab('projects')">Project Analytics</button>
+        <button class="tab-btn" onclick="switchTab('managers')">PM Analytics</button>
+        <button class="tab-btn" onclick="switchTab('users')">User Analysis</button>
+        <button class="tab-btn" onclick="switchTab('rates')">Rate Timeline & Graph</button>
+        <button class="tab-btn" onclick="switchTab('project-budgets')">Project Budgets</button>
+      </nav>
+      <button id="sync-button" class="sync-btn" onclick="triggerClockifySync()">
+        <span class="spinner" id="sync-spinner"></span>
+        <span id="sync-text">Sync Clockify Data</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- OVERVIEW TAB -->
+    <div id="overview" class="tab-content active">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-title">Total Hours Logged</div>
+          <div class="kpi-value" id="kpi-total-hours">0</div>
+          <div class="kpi-subtext">Cumulative duration across all years</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-title">Total Billed Amount</div>
+          <div class="kpi-value" id="kpi-total-billable">₹0</div>
+          <div class="kpi-subtext">Aggregated revenue generation</div>
+        </div>
+        <div class="kpi-card amber">
+          <div class="kpi-title">Total Projects</div>
+          <div class="kpi-value" id="kpi-total-projects">0</div>
+          <div class="kpi-subtext">Unique client/internal projects</div>
+        </div>
+        <div class="kpi-card purple">
+          <div class="kpi-title">Total Resources</div>
+          <div class="kpi-value" id="kpi-total-users">0</div>
+          <div class="kpi-subtext">Active team members logged</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Net Financial Headroom</div>
+          <div class="kpi-value" id="kpi-net-headroom">₹0</div>
+          <div class="kpi-subtext">Client projects (excludes internal admin)</div>
+        </div>
+      </div>
+
+      <div class="dashboard-grid">
+        <div class="chart-card span-2">
+          <div class="chart-header">
+            <div class="chart-title-container">
+              <div class="chart-title">Global Growth Trend</div>
+              <div class="chart-subtext">(Duration & Billed Amount)</div>
+            </div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-global-trend"></div>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Hours by Project</div>
+            <div class="chart-subtext">(Top 10 Projects)</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-top-projects"></div>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Billed Amount by Project</div>
+            <div class="chart-subtext">(Top 10 Projects)</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-top-projects-cost"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Budget Overrun & Hours Overage Cards -->
+      <div class="dashboard-grid" style="margin-top: 1.5rem;">
+        <div class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title-container">
+              <div class="chart-title" style="color: #ef4444;">Stage Budget Deficits</div>
+              <div class="chart-subtext">Projects with negative stage budget headroom (recd fee < 1.75 * tracked amount)</div>
+            </div>
+          </div>
+          <div class="table-container" style="max-height: 400px; overflow-y: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Project</th>
+                  <th>Manager</th>
+                  <th>Recd Fee</th>
+                  <th>Tracked Cost</th>
+                  <th>Headroom</th>
+                  <th>% Used</th>
+                </tr>
+              </thead>
+              <tbody id="overview-negative-budget-body">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title-container">
+              <div class="chart-title" style="color: #ef4444;">Project Hours Overruns</div>
+              <div class="chart-subtext">Projects exceeding estimated budgeted hours (tracked > estimated)</div>
+            </div>
+          </div>
+          <div class="table-container" style="max-height: 400px; overflow-y: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Project</th>
+                  <th>Manager</th>
+                  <th>Budgeted (h)</th>
+                  <th>Tracked (h)</th>
+                  <th>Overage (h)</th>
+                  <th>% Used</th>
+                </tr>
+              </thead>
+              <tbody id="overview-negative-hours-body">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROJECTS TAB -->
+    <div id="projects" class="tab-content">
+      <div class="dashboard-grid">
+        <div class="chart-card span-2">
+          <div class="chart-header">
+            <div class="chart-title-container">
+              <div class="chart-title">Project Performance Explorer</div>
+            </div>
+            <div class="chart-actions">
+              <!-- Searchable single-select dropdown for Projects -->
+              <div class="multiselect-dropdown" id="project-analysis-dropdown">
+                <div class="multiselect-header" onclick="toggleProjectDropdown()">
+                  <span id="project-selected-label">Select Project...</span>
+                  <span>▼</span>
+                </div>
+                <div class="multiselect-list" id="project-list-container">
+                  <input type="text" class="multiselect-search" id="project-search" placeholder="Search projects..." oninput="filterProjectList()">
+                  <div id="project-items"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-grid" style="margin-bottom: 1.5rem;">
+            <div class="kpi-card">
+              <div class="kpi-title">Project Hours</div>
+              <div class="kpi-value" id="proj-hours">0</div>
+            </div>
+            <div class="kpi-card green">
+              <div class="kpi-title">Project Billed Amount</div>
+              <div class="kpi-value" id="proj-cost">₹0</div>
+            </div>
+            <div class="kpi-card purple">
+              <div class="kpi-title">Max Hours Period</div>
+              <div class="kpi-value" id="proj-max-hours-kpi" style="font-size: 1.4rem;">-</div>
+              <div class="kpi-subtext" id="proj-max-hours-val">Hours: 0</div>
+            </div>
+            <div class="kpi-card amber">
+              <div class="kpi-title">Max Billed Period</div>
+              <div class="kpi-value" id="proj-max-billed-kpi" style="font-size: 1.4rem;">-</div>
+              <div class="kpi-subtext" id="proj-max-billed-val">Amount: ₹0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Stage Distribution</div>
+            <div class="chart-subtext">(Treemap of Hours)</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-proj-stage"></div>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Stage Distribution</div>
+            <div class="chart-subtext">(Treemap of Billed Amount)</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-proj-stage-cost"></div>
+          </div>
+        </div>
+
+        <div class="chart-card span-2">
+          <div class="chart-header">
+            <div class="chart-title-container">
+              <div class="chart-title">Project Monthly Trend</div>
+            </div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-proj-trend"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MANAGERS TAB -->
+    <div id="managers" class="tab-content">
+      <div class="dashboard-grid">
+        <div class="chart-card span-2">
+          <div class="chart-header">
+            <div class="chart-title-container">
+              <div class="chart-title">PM Performance Explorer</div>
+            </div>
+            <div class="chart-actions">
+              <!-- Searchable single-select dropdown for PMs -->
+              <div class="multiselect-dropdown" id="pm-analysis-dropdown">
+                <div class="multiselect-header" onclick="togglePMDropdown()">
+                  <span id="pm-selected-label">Select PM...</span>
+                  <span>▼</span>
+                </div>
+                <div class="multiselect-list" id="pm-list-container">
+                  <input type="text" class="multiselect-search" id="pm-search" placeholder="Search managers..." oninput="filterPMList()">
+                  <div id="pm-items"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-grid" style="margin-bottom: 1.5rem;">
+            <div class="kpi-card">
+              <div class="kpi-title">PM Hours</div>
+              <div class="kpi-value" id="pm-hours">0</div>
+            </div>
+            <div class="kpi-card green">
+              <div class="kpi-title">PM Billed Amount</div>
+              <div class="kpi-value" id="pm-cost">₹0</div>
+            </div>
+            <div class="kpi-card purple">
+              <div class="kpi-title">Max Hours Period</div>
+              <div class="kpi-value" id="pm-max-hours-kpi" style="font-size: 1.4rem;">-</div>
+              <div class="kpi-subtext" id="pm-max-hours-val">Hours: 0</div>
+            </div>
+            <div class="kpi-card amber">
+              <div class="kpi-title">Max Billed Period</div>
+              <div class="kpi-value" id="pm-max-billed-kpi" style="font-size: 1.4rem;">-</div>
+              <div class="kpi-subtext" id="pm-max-billed-val">Amount: ₹0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Stage Distribution</div>
+            <div class="chart-subtext">(Treemap of Hours)</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-pm-stage"></div>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Stage Distribution</div>
+            <div class="chart-subtext">(Treemap of Billed Amount)</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-pm-stage-cost"></div>
+          </div>
+        </div>
+
+        <div class="chart-card span-2">
+          <div class="chart-header">
+            <div class="chart-title-container">
+              <div class="chart-title">PM Monthly Trend</div>
+            </div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-pm-trend"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- USERS TAB -->
+    <div id="users" class="tab-content">
+      <div class="dashboard-grid">
+        <div class="chart-card span-2">
+          <div class="chart-header">
+            <div class="chart-title-container">
+              <div class="chart-title">User Analytics & Utilization</div>
+            </div>
+            <div class="chart-actions">
+              <!-- Searchable single-select dropdown for Users -->
+              <div class="multiselect-dropdown" id="user-analysis-dropdown">
+                <div class="multiselect-header" onclick="toggleUserDropdown()">
+                  <span id="user-selected-label">Select User...</span>
+                  <span>▼</span>
+                </div>
+                <div class="multiselect-list" id="user-list-container">
+                  <input type="text" class="multiselect-search" id="user-search" placeholder="Search users..." oninput="filterUserList()">
+                  <div id="user-items"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-grid" style="margin-bottom: 1.5rem;">
+            <div class="kpi-card">
+              <div class="kpi-title">User Total Hours</div>
+              <div class="kpi-value" id="user-hours">0</div>
+            </div>
+            <div class="kpi-card green">
+              <div class="kpi-title">User Billed Amount</div>
+              <div class="kpi-value" id="user-cost">₹0</div>
+            </div>
+            <div class="kpi-card purple">
+              <div class="kpi-title">Max Hours Year</div>
+              <div class="kpi-value" id="user-max-year-kpi">-</div>
+              <div class="kpi-subtext" id="user-max-year-val">Hours: 0</div>
+            </div>
+            <div class="kpi-card amber">
+              <div class="kpi-title">Max Hours Month</div>
+              <div class="kpi-value" id="user-max-month-kpi" style="font-size: 1.4rem;">-</div>
+              <div class="kpi-subtext" id="user-max-month-val">Hours: 0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-card span-2">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Hours & Billed Amount by Project</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-user-projects"></div>
+          </div>
+        </div>
+
+        <div class="chart-card span-2">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Monthly Hours & Billed Amount</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="chart-user-trend"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RATE LOG TAB -->
+    <div id="rates" class="tab-content">
+      <div class="chart-card span-2" style="margin-bottom: 1.5rem;">
+        <div class="chart-header">
+          <div class="chart-title-container">
+            <div class="chart-title">Rate Adjustments Over Time</div>
+            <div class="chart-subtext">(Select up to 5 Users)</div>
+          </div>
+          <div class="chart-actions">
+            <!-- Searchable multi-select dropdown for Rates tab -->
+            <div class="multiselect-dropdown" id="user-dropdown">
+              <div class="multiselect-header" onclick="toggleDropdown()">
+                <span id="multiselect-selected-label">Select Users...</span>
+                <span>▼</span>
+              </div>
+              <div class="multiselect-list" id="multiselect-list-container">
+                <input type="text" class="multiselect-search" id="dropdown-search" placeholder="Search users..." oninput="filterDropdownList()">
+                <div id="dropdown-items"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="chart-wrapper">
+          <div id="chart-rates-timeline"></div>
+        </div>
+      </div>
+
+      <div class="chart-card span-2">
+        <div class="chart-header">
+          <div class="chart-title-container">
+            <div class="chart-title">Chronological Rate Change Timeline</div>
+          </div>
+          <div class="chart-actions">
+            <input type="text" id="rate-search" placeholder="Search by User or Email..." oninput="filterRateLog()">
+          </div>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Email</th>
+                <th>Date of Change</th>
+                <th>Previous Rate</th>
+                <th>New Rate</th>
+                <th>Adjustment Type</th>
+              </tr>
+            </thead>
+            <tbody id="rate-log-body">
+              <!-- Populate dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROJECT BUDGETS TAB -->
+    <div id="project-budgets" class="tab-content">
+      <div class="filter-row" style="margin-bottom: 1.5rem;">
+        <input type="text" id="budget-search" placeholder="Search by project name..." style="flex: 1; min-width: 200px;">
+        <select id="budget-manager-filter">
+          <option value="">All Project Managers</option>
+        </select>
+        <select id="budget-status-filter">
+          <option value="">All Statuses</option>
+          <option value="Active">Active</option>
+          <option value="Inactive">Inactive</option>
+        </select>
+      </div>
+
+      <!-- TOP LAYER: Over-Budget & Over-Time lists -->
+      <div class="dashboard-grid" style="margin-bottom: 2rem;">
+        <div class="chart-card">
+          <div class="chart-title-container">
+            <div class="chart-title" style="color: #ef4444;">Projects Over-Budget</div>
+            <div class="chart-subtext">Projects exceeding 100% of financial budget limit</div>
+          </div>
+          <div class="list-container" id="budget-overbudget-list">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title-container">
+            <div class="chart-title" style="color: #ef4444;">Projects Over-Time</div>
+            <div class="chart-subtext">Projects exceeding 100% of allocated hours</div>
+          </div>
+          <div class="list-container" id="budget-overtime-list">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+
+      <!-- SECOND LAYER: 4 Graphs -->
+      <div class="dashboard-grid" style="margin-bottom: 2rem; grid-template-columns: repeat(2, 1fr);">
+        <!-- Graph 1 -->
+        <div class="chart-card">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Top 5 Projects: Budget vs Actual hours</div>
+            <div class="chart-subtext">Comparison of estimated budgeted hours vs actual tracked hours</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="budget-chart-hours"></div>
+          </div>
+        </div>
+
+        <!-- Graph 2 -->
+        <div class="chart-card">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Top 5 Projects: Budget vs Actual amounts</div>
+            <div class="chart-subtext">Total Fee vs Tracked Amount (₹)</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="budget-chart-amounts"></div>
+          </div>
+        </div>
+
+        <!-- Graph 3 -->
+        <div class="chart-card">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Top 5 Projects: Cash Flow</div>
+            <div class="chart-subtext">Estimated Cost (1.75 * Tracked Amount) vs Fee Received</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="budget-chart-cashflow"></div>
+          </div>
+        </div>
+
+        <!-- Graph 4 -->
+        <div class="chart-card">
+          <div class="chart-title-container" style="margin-bottom: 1rem;">
+            <div class="chart-title">Top 5 Team: Hours Billed by Users</div>
+            <div class="chart-subtext">Team members with the most recorded effort</div>
+          </div>
+          <div class="chart-wrapper">
+            <div id="budget-chart-team"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- THIRD LAYER: Main Table -->
+      <div class="dashboard-grid" style="margin-bottom: 2rem; grid-template-columns: 1fr;">
+        <div class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title-container">
+              <div class="chart-title">Project Estimates & Overage Tracker</div>
+              <div class="chart-subtext">Detailed comparison of hours, budgets, received fees, and pendings</div>
+            </div>
+          </div>
+          
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th class="sortable" onclick="sortBudgetTable('Project')">Project ▲▼</th>
+                  <th class="sortable" onclick="sortBudgetTable('Project Manager')">Manager ▲▼</th>
+                  <th class="sortable" onclick="sortBudgetTable('Tracked (h)')">Tracked (h) ▲▼</th>
+                  <th class="sortable" onclick="sortBudgetTable('Estimated (h)')">Budgeted (h) ▲▼</th>
+                  <th class="sortable" onclick="sortBudgetTable('Progress(%)')">% Project Hours Used ▲▼</th>
+                  <th class="sortable" onclick="sortBudgetTable('_budgetProgress')">% Stage Budget Used ▲▼</th>
+                  <th class="sortable" onclick="sortBudgetTable('_recdPercent')">Fee Recd % ▲▼</th>
+                  <th class="sortable" onclick="sortBudgetTable('_stageHoursPending')">Stage Hours Pending ▲▼</th>
+                  <th class="sortable" onclick="sortBudgetTable('_totalHoursPending')">Total Hours Pending ▲▼</th>
+                </tr>
+              </thead>
+              <tbody id="budget-table-body">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- FOURTH LAYER: KPI Grid -->
+      <div class="kpi-grid" style="margin-top: 2rem;">
+        <div class="kpi-card">
+          <div class="kpi-title">Total Tracked Hours</div>
+          <div class="kpi-value" id="budget-kpi-tracked">0.0</div>
+          <div class="kpi-subtext">Total tracked across filtered projects</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-title">Total Estimated Hours</div>
+          <div class="kpi-value" id="budget-kpi-estimated">0.0</div>
+          <div class="kpi-subtext">Total of estimated budgets</div>
+        </div>
+        <div class="kpi-card purple">
+          <div class="kpi-title">Total Remaining Hours</div>
+          <div class="kpi-value" id="budget-kpi-remaining">0.0</div>
+          <div class="kpi-subtext">On-budget project headroom</div>
+        </div>
+        <div class="kpi-card amber">
+          <div class="kpi-title">Total Overage Hours</div>
+          <div class="kpi-value" id="budget-kpi-overage">0.0</div>
+          <div class="kpi-subtext">Sum of over-budget project hours</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Load aggregated data -->
+  <script src="dashboard_data.js"></script>
+  <script src="project_data.js"></script>
+
+  <script>
+    const data = window.dashboardData;
+    if (!data) {
+      alert("Error: dashboard_data.js not found. Run collate_data.py first.");
+    }
+
+    let activeCharts = {};
+
+    // Standard ApexCharts font settings enforcing min 11pt (14.7px) text size
+    const axisTextStyles = {
+      fontSize: '14.7px',
+      fontFamily: 'Plus Jakarta Sans, Outfit, sans-serif',
+      fontWeight: 500,
+      colors: '#000000'
+    };
+
+    function formatCurrency(val) {
+      return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: 0
+      }).format(val);
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+      
+      document.getElementById(tabId).classList.add('active');
+      event.target.classList.add('active');
+
+      setTimeout(() => {
+        window.dispatchEvent(new Event('resize'));
+      }, 50);
+    }
+
+    // Toggle Dropdowns
+    function toggleDropdown() {
+      document.getElementById('multiselect-list-container').classList.toggle('open');
+    }
+    function toggleProjectDropdown() {
+      document.getElementById('project-list-container').classList.toggle('open');
+    }
+    function togglePMDropdown() {
+      document.getElementById('pm-list-container').classList.toggle('open');
+    }
+    function toggleUserDropdown() {
+      document.getElementById('user-list-container').classList.toggle('open');
+    }
+
+    // Close dropdowns on click outside
+    window.addEventListener('click', function(e) {
+      if (!document.getElementById('user-dropdown').contains(e.target)) {
+        document.getElementById('multiselect-list-container').classList.remove('open');
+      }
+      if (!document.getElementById('project-analysis-dropdown').contains(e.target)) {
+        document.getElementById('project-list-container').classList.remove('open');
+      }
+      if (!document.getElementById('pm-analysis-dropdown').contains(e.target)) {
+        document.getElementById('pm-list-container').classList.remove('open');
+      }
+      if (!document.getElementById('user-analysis-dropdown').contains(e.target)) {
+        document.getElementById('user-list-container').classList.remove('open');
+      }
+    });
+
+    // Overview Tab
+    function initOverview() {
+      const projects = data.projects.totals;
+      const userAggr = data.users.aggregates;
+      
+      const totalHours = projects.reduce((sum, item) => sum + item["Duration (decimal)"], 0);
+      const totalCost = projects.reduce((sum, item) => sum + item["Billable Amount"], 0);
+      const numProjects = projects.length;
+      const uniqueUsers = [...new Set(userAggr.map(item => item["User"]))];
+      
+      document.getElementById('kpi-total-hours').innerText = totalHours.toFixed(1);
+      document.getElementById('kpi-total-billable').innerText = formatCurrency(totalCost);
+      document.getElementById('kpi-total-projects').innerText = numProjects;
+      document.getElementById('kpi-total-users').innerText = uniqueUsers.length;
+
+      const monthlyDataMap = {};
+      data.projects.monthly.forEach(item => {
+        const m = item["Month"];
+        if (!monthlyDataMap[m]) {
+          monthlyDataMap[m] = { hours: 0, cost: 0 };
+        }
+        monthlyDataMap[m].hours += item["Duration (decimal)"];
+        monthlyDataMap[m].cost += item["Billable Amount"];
+      });
+
+      const sortedMonths = Object.keys(monthlyDataMap).sort();
+
+      const trendOptions = {
+        series: [{
+          name: 'Hours Logged',
+          type: 'column',
+          data: sortedMonths.map(m => monthlyDataMap[m].hours.toFixed(1))
+        }, {
+          name: 'Billed Amount (₹)',
+          type: 'line',
+          data: sortedMonths.map(m => monthlyDataMap[m].cost.toFixed(0))
+        }],
+        chart: { height: 380, type: 'line', toolbar: { show: false }, background: 'transparent', foreColor: '#000000' },
+        stroke: { width: [0, 3], curve: 'smooth' },
+        colors: ['#3b82f6', '#10b981'],
+        labels: sortedMonths,
+        xaxis: { type: 'datetime', labels: { style: axisTextStyles } },
+        yaxis: [
+          { title: { text: 'Hours Logged', style: axisTextStyles }, labels: { style: axisTextStyles } },
+          { opposite: true, title: { text: 'Billed Amount (₹)', style: axisTextStyles }, labels: { style: axisTextStyles, formatter: v => formatCurrency(v) } }
+        ],
+        legend: { fontSize: '14.7px' },
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        grid: { show: false }
+      };
+
+      new ApexCharts(document.querySelector("#chart-global-trend"), trendOptions).render();
+
+      const topProjectsHours = [...projects].sort((a, b) => b["Duration (decimal)"] - a["Duration (decimal)"]).slice(0, 10);
+      const topProjectsCost = [...projects].sort((a, b) => b["Billable Amount"] - a["Billable Amount"]).slice(0, 10);
+
+      const maxHoursVal = Math.max(...topProjectsHours.map(p => p["Duration (decimal)"]), 1);
+      const maxCostVal = Math.max(...topProjectsCost.map(p => p["Billable Amount"]), 1);
+
+      new ApexCharts(document.querySelector("#chart-top-projects"), {
+        series: [{ name: 'Hours', data: topProjectsHours.map(p => p["Duration (decimal)"]) }],
+        chart: { 
+          type: 'bar', 
+          height: 350, 
+          toolbar: { show: false }, 
+          background: 'transparent', 
+          foreColor: '#000000' 
+        },
+        colors: ['#3b82f6'],
+        plotOptions: { 
+          bar: { 
+            borderRadius: 4, 
+            horizontal: true,
+            dataLabels: { position: 'top' }
+          } 
+        },
+        dataLabels: {
+          enabled: true,
+          textAnchor: 'start',
+          offsetX: 10,
+          style: {
+            fontSize: '14.7px', /* 11pt */
+            fontFamily: 'Plus Jakarta Sans, Outfit, sans-serif',
+            colors: ['#f3f4f6']
+          },
+          formatter: function(val, opt) {
+            const p = topProjectsHours[opt.dataPointIndex];
+            return `${val.toFixed(1)} hrs (${formatCurrency(p["Billable Amount"])})`;
+          }
+        },
+        xaxis: { 
+          categories: topProjectsHours.map(p => p["Project"]), 
+          labels: { style: axisTextStyles },
+          min: 0,
+          max: maxHoursVal * 1.55
+        },
+        yaxis: { 
+          labels: { 
+            style: axisTextStyles,
+            formatter: function(val) {
+              if (!val) return '';
+              return val.length > 20 ? val.substring(0, 17) + '...' : val;
+            }
+          } 
+        },
+        grid: { show: false },
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        tooltip: {
+          y: {
+            formatter: (v, opts) => {
+              const p = topProjectsHours[opts.dataPointIndex];
+              return `${v.toFixed(1)} hrs (${formatCurrency(p["Billable Amount"])})`;
+            }
+          }
+        }
+      }).render();
+
+      new ApexCharts(document.querySelector("#chart-top-projects-cost"), {
+        series: [{ name: 'Billed Amount (₹)', data: topProjectsCost.map(p => p["Billable Amount"]) }],
+        chart: { 
+          type: 'bar', 
+          height: 350, 
+          toolbar: { show: false }, 
+          background: 'transparent', 
+          foreColor: '#000000' 
+        },
+        colors: ['#10b981'],
+        plotOptions: { 
+          bar: { 
+            borderRadius: 4, 
+            horizontal: true,
+            dataLabels: { position: 'top' }
+          } 
+        },
+        dataLabels: {
+          enabled: true,
+          textAnchor: 'start',
+          offsetX: 10,
+          style: {
+            fontSize: '14.7px', /* 11pt */
+            fontFamily: 'Plus Jakarta Sans, Outfit, sans-serif',
+            colors: ['#f3f4f6']
+          },
+          formatter: function(val, opt) {
+            const p = topProjectsCost[opt.dataPointIndex];
+            return `${formatCurrency(val)} (${p["Duration (decimal)"].toFixed(1)} hrs)`;
+          }
+        },
+        xaxis: {
+          categories: topProjectsCost.map(p => p["Project"]),
+          labels: { style: axisTextStyles, formatter: v => formatCurrency(v) },
+          min: 0,
+          max: maxCostVal * 1.55
+        },
+        yaxis: { 
+          labels: { 
+            style: axisTextStyles,
+            formatter: function(val) {
+              if (!val) return '';
+              return val.length > 20 ? val.substring(0, 17) + '...' : val;
+            }
+          } 
+        },
+        grid: { show: false },
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        tooltip: {
+          y: {
+            formatter: (v, opts) => {
+              const p = topProjectsCost[opts.dataPointIndex];
+              return `${formatCurrency(v)} (${p["Duration (decimal)"].toFixed(1)} hrs)`;
+            }
+          }
+        }
+      }).render();
+
+      // 1. Calculate Net Financial Headroom
+      const projectData = window.projectData || [];
+      const activeProjects = projectData.filter(p => {
+        const pm = (p["Project Manager"] || "").toLowerCase().trim();
+        return pm !== "admin" && pm !== "internal";
+      });
+      const totalRecdFees = activeProjects.reduce((sum, p) => sum + (p["Recd Fees"] || 0), 0);
+      const totalAmount = activeProjects.reduce((sum, p) => sum + (p["Amount (₹)"] || 0), 0);
+      const netHeadroom = totalRecdFees - 1.75 * totalAmount;
+      document.getElementById('kpi-net-headroom').innerText = formatCurrency(netHeadroom);
+
+      // 2. Populate Stage Budget Deficits
+      const negativeBudgetBody = document.getElementById('overview-negative-budget-body');
+      negativeBudgetBody.innerHTML = '';
+      
+      const stageBudgetDeficitProjects = activeProjects.filter(p => {
+        const recd = p["Recd Fees"] || 0;
+        const amount = p["Amount (₹)"] || 0;
+        const trackedCost = 1.75 * amount;
+        return (recd - trackedCost) < 0;
+      }).sort((a, b) => {
+        const headroomA = (a["Recd Fees"] || 0) - 1.75 * (a["Amount (₹)"] || 0);
+        const headroomB = (b["Recd Fees"] || 0) - 1.75 * (b["Amount (₹)"] || 0);
+        return headroomA - headroomB; // Most negative first
+      });
+
+      if (stageBudgetDeficitProjects.length > 0) {
+        stageBudgetDeficitProjects.forEach(p => {
+          const recd = p["Recd Fees"] || 0;
+          const amount = p["Amount (₹)"] || 0;
+          const trackedCost = 1.75 * amount;
+          const headroom = recd - trackedCost;
+          const pctUsed = recd > 0 ? (trackedCost * 100 / recd) : (amount > 0 ? Infinity : 0);
+          const pctUsedText = isFinite(pctUsed) ? `${pctUsed.toFixed(1)}%` : '∞%';
+          
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><strong>${p.Project}</strong></td>
+            <td>${p["Project Manager"] || '-'}</td>
+            <td>${formatCurrency(recd)}</td>
+            <td>${formatCurrency(trackedCost)}</td>
+            <td style="color: #ef4444; font-weight: 600;">${formatCurrency(headroom)}</td>
+            <td><span class="badge" style="background-color: rgba(239, 68, 68, 0.1); color: #ef4444;">${pctUsedText}</span></td>
+          `;
+          negativeBudgetBody.appendChild(tr);
+        });
+      } else {
+        negativeBudgetBody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-secondary);">No projects with stage budget deficits!</td></tr>';
+      }
+
+      // 3. Populate Project Hours Overruns
+      const negativeHoursBody = document.getElementById('overview-negative-hours-body');
+      negativeHoursBody.innerHTML = '';
+
+      const hoursOverrunProjects = activeProjects.filter(p => {
+        const tracked = p["Tracked (h)"] || 0;
+        const estimated = p["Estimated (h)"] || 0;
+        return tracked > estimated || estimated < 0;
+      }).sort((a, b) => {
+        const overageA = (a["Overage (h)"] || 0) || ((a["Tracked (h)"] || 0) - (a["Estimated (h)"] || 0));
+        const overageB = (b["Overage (h)"] || 0) || ((b["Tracked (h)"] || 0) - (b["Estimated (h)"] || 0));
+        return overageB - overageA; // Highest overage first
+      });
+
+      if (hoursOverrunProjects.length > 0) {
+        hoursOverrunProjects.forEach(p => {
+          const tracked = p["Tracked (h)"] || 0;
+          const estimated = p["Estimated (h)"] || 0;
+          const overage = (p["Overage (h)"] || 0) || (tracked > estimated ? tracked - estimated : 0);
+          const progress = p["Progress(%)"] || (estimated > 0 ? (tracked * 100 / estimated) : 0);
+          
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><strong>${p.Project}</strong></td>
+            <td>${p["Project Manager"] || '-'}</td>
+            <td>${estimated.toFixed(1)}h</td>
+            <td>${tracked.toFixed(1)}h</td>
+            <td style="color: #ef4444; font-weight: 600;">+${overage.toFixed(1)}h</td>
+            <td><span class="badge" style="background-color: rgba(239, 68, 68, 0.1); color: #ef4444;">${progress.toFixed(1)}%</span></td>
+          `;
+          negativeHoursBody.appendChild(tr);
+        });
+      } else {
+        negativeHoursBody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-secondary);">No projects with hours overruns!</td></tr>';
+      }
+    }
+
+    // Project Details Searchable Single-select
+    let allProjectsList = [];
+    let selectedProjectVal = "";
+
+    function initProjectDropdown() {
+      allProjectsList = [...new Set(data.projects.totals.map(p => p["Project"]))].sort();
+      selectedProjectVal = allProjectsList[0];
+      
+      const container = document.getElementById('project-items');
+      container.innerHTML = '';
+      
+      allProjectsList.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'multiselect-item';
+        div.innerText = p;
+        div.addEventListener('click', () => {
+          selectedProjectVal = p;
+          document.getElementById('project-selected-label').innerText = p;
+          document.getElementById('project-list-container').classList.remove('open');
+          renderProjectDetails();
+        });
+        container.appendChild(div);
+      });
+      
+      document.getElementById('project-selected-label').innerText = selectedProjectVal;
+      renderProjectDetails();
+    }
+
+    function filterProjectList() {
+      const q = document.getElementById('project-search').value.toLowerCase();
+      const items = document.querySelectorAll('#project-items .multiselect-item');
+      items.forEach(item => {
+        const text = item.innerText.toLowerCase();
+        item.style.display = text.includes(q) ? 'block' : 'none';
+      });
+    }
+
+    function renderProjectDetails() {
+      const selectedProj = selectedProjectVal;
+      if (!selectedProj) return;
+
+      const totalItem = data.projects.totals.find(p => p["Project"] === selectedProj);
+      document.getElementById('proj-hours').innerText = totalItem ? totalItem["Duration (decimal)"].toFixed(1) : '0';
+      document.getElementById('proj-cost').innerText = totalItem ? formatCurrency(totalItem["Billable Amount"]) : '₹0';
+
+      const trends = data.projects.monthly.filter(m => m["Project"] === selectedProj);
+      const trendsYearly = data.projects.yearly.filter(y => y["Project"] === selectedProj);
+
+      let maxHourMonth = { Month: '-', "Duration (decimal)": 0 };
+      let maxBilledMonth = { Month: '-', "Billable Amount": 0 };
+      trends.forEach(item => {
+        if (item["Duration (decimal)"] > maxHourMonth["Duration (decimal)"]) maxHourMonth = item;
+        if (item["Billable Amount"] > maxBilledMonth["Billable Amount"]) maxBilledMonth = item;
+      });
+
+      let maxHourYear = { Year: '-', "Duration (decimal)": 0 };
+      let maxBilledYear = { Year: '-', "Billable Amount": 0 };
+      trendsYearly.forEach(item => {
+        if (item["Duration (decimal)"] > maxHourYear["Duration (decimal)"]) maxHourYear = item;
+        if (item["Billable Amount"] > maxBilledYear["Billable Amount"]) maxBilledYear = item;
+      });
+
+      document.getElementById('proj-max-hours-kpi').innerText = maxHourYear.Year + " / " + maxHourMonth.Month;
+      document.getElementById('proj-max-hours-val').innerText = `Max Hrs: ${maxHourMonth["Duration (decimal)"].toFixed(1)} (m) / ${maxHourYear["Duration (decimal)"].toFixed(1)} (y)`;
+      document.getElementById('proj-max-billed-kpi').innerText = maxBilledYear.Year + " / " + maxBilledMonth.Month;
+      document.getElementById('proj-max-billed-val').innerText = `Max Billed: ${formatCurrency(maxBilledMonth["Billable Amount"])} (m) / ${formatCurrency(maxBilledYear["Billable Amount"])} (y)`;
+
+      const stages = data.projects.stage_totals.filter(s => s["Project"] === selectedProj && s["Stage"]);
+      
+      if (activeCharts['proj-stage']) activeCharts['proj-stage'].destroy();
+      activeCharts['proj-stage'] = new ApexCharts(document.querySelector("#chart-proj-stage"), {
+        series: [{ data: stages.map(s => ({ x: s["Stage"] || "Unspecified", y: Math.round(s["Duration (decimal)"]) })) }],
+        chart: { type: 'treemap', height: 350, background: 'transparent', foreColor: '#000000', toolbar: { show: false } },
+        colors: ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'],
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        legend: { fontSize: '14.7px' }
+      });
+      activeCharts['proj-stage'].render();
+
+      if (activeCharts['proj-stage-cost']) activeCharts['proj-stage-cost'].destroy();
+      activeCharts['proj-stage-cost'] = new ApexCharts(document.querySelector("#chart-proj-stage-cost"), {
+        series: [{ data: stages.map(s => ({ x: s["Stage"] || "Unspecified", y: Math.round(s["Billable Amount"]) })) }],
+        chart: { type: 'treemap', height: 350, background: 'transparent', foreColor: '#000000', toolbar: { show: false } },
+        colors: ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899'],
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        tooltip: { y: { formatter: v => formatCurrency(v) } },
+        legend: { fontSize: '14.7px' }
+      });
+      activeCharts['proj-stage-cost'].render();
+
+      const sortedTrends = [...trends].sort((a,b) => a.Month.localeCompare(b.Month));
+      if (activeCharts['proj-trend']) activeCharts['proj-trend'].destroy();
+
+      activeCharts['proj-trend'] = new ApexCharts(document.querySelector("#chart-proj-trend"), {
+        series: [{
+          name: 'Hours Logged',
+          data: sortedTrends.map(t => t["Duration (decimal)"].toFixed(1))
+        }, {
+          name: 'Billed Amount (₹)',
+          data: sortedTrends.map(t => t["Billable Amount"].toFixed(0))
+        }],
+        chart: { type: 'area', height: 350, toolbar: { show: false }, background: 'transparent', foreColor: '#000000' },
+        stroke: { curve: 'smooth', width: 2 },
+        xaxis: { categories: sortedTrends.map(t => t["Month"]), type: 'datetime', labels: { style: axisTextStyles } },
+        yaxis: [
+          { title: { text: 'Hours Logged', style: axisTextStyles }, labels: { style: axisTextStyles } },
+          { opposite: true, title: { text: 'Billed Amount (₹)', style: axisTextStyles }, labels: { style: axisTextStyles, formatter: v => formatCurrency(v) } }
+        ],
+        colors: ['#3b82f6', '#10b981'],
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        grid: { show: false },
+        legend: { fontSize: '14.7px' }
+      });
+      activeCharts['proj-trend'].render();
+    }
+
+    // PM Details Searchable Single-select
+    let allPMsList = [];
+    let selectedPMVal = "";
+
+    function initPMDropdown() {
+      const projects = window.projectData || [];
+      allPMsList = [...new Set(projects.map(p => p["Project Manager"]).filter(Boolean))].sort();
+      if (allPMsList.length > 0) {
+        selectedPMVal = allPMsList[0];
+      }
+      
+      const container = document.getElementById('pm-items');
+      container.innerHTML = '';
+      
+      allPMsList.forEach(pm => {
+        const div = document.createElement('div');
+        div.className = 'multiselect-item';
+        div.innerText = pm;
+        div.addEventListener('click', () => {
+          selectedPMVal = pm;
+          document.getElementById('pm-selected-label').innerText = pm;
+          document.getElementById('pm-list-container').classList.remove('open');
+          renderPMDetails();
+        });
+        container.appendChild(div);
+      });
+      
+      if (selectedPMVal) {
+        document.getElementById('pm-selected-label').innerText = selectedPMVal;
+        renderPMDetails();
+      }
+    }
+
+    function filterPMList() {
+      const q = document.getElementById('pm-search').value.toLowerCase();
+      const items = document.querySelectorAll('#pm-items .multiselect-item');
+      items.forEach(item => {
+        const text = item.innerText.toLowerCase();
+        item.style.display = text.includes(q) ? 'block' : 'none';
+      });
+    }
+
+    function renderPMDetails() {
+      const selectedPM = selectedPMVal;
+      if (!selectedPM) return;
+
+      const projects = window.projectData || [];
+      const pmProjects = projects.filter(p => p["Project Manager"] === selectedPM);
+      const pmProjectNames = pmProjects.map(p => p["Project"]);
+      
+      const totalsMatchingPM = data.projects.totals.filter(p => pmProjectNames.includes(p["Project"]));
+      const totalHours = totalsMatchingPM.reduce((sum, p) => sum + (p["Duration (decimal)"] || 0), 0);
+      const totalCost = totalsMatchingPM.reduce((sum, p) => sum + (p["Billable Amount"] || 0), 0);
+
+      document.getElementById('pm-hours').innerText = totalHours.toFixed(1);
+      document.getElementById('pm-cost').innerText = formatCurrency(totalCost);
+
+      const trends = data.projects.monthly.filter(m => pmProjectNames.includes(m["Project"]));
+      const trendsYearly = data.projects.yearly.filter(y => pmProjectNames.includes(y["Project"]));
+
+      // Aggregate by Month for PM
+      const pmMonthly = {};
+      trends.forEach(item => {
+        if (!pmMonthly[item.Month]) pmMonthly[item.Month] = { "Duration (decimal)": 0, "Billable Amount": 0 };
+        pmMonthly[item.Month]["Duration (decimal)"] += item["Duration (decimal)"] || 0;
+        pmMonthly[item.Month]["Billable Amount"] += item["Billable Amount"] || 0;
+      });
+      const pmMonthlyArr = Object.keys(pmMonthly).map(m => ({
+        Month: m,
+        "Duration (decimal)": pmMonthly[m]["Duration (decimal)"],
+        "Billable Amount": pmMonthly[m]["Billable Amount"]
+      }));
+
+      // Aggregate by Year for PM
+      const pmYearly = {};
+      trendsYearly.forEach(item => {
+        if (!pmYearly[item.Year]) pmYearly[item.Year] = { "Duration (decimal)": 0, "Billable Amount": 0 };
+        pmYearly[item.Year]["Duration (decimal)"] += item["Duration (decimal)"] || 0;
+        pmYearly[item.Year]["Billable Amount"] += item["Billable Amount"] || 0;
+      });
+      const pmYearlyArr = Object.keys(pmYearly).map(y => ({
+        Year: y,
+        "Duration (decimal)": pmYearly[y]["Duration (decimal)"],
+        "Billable Amount": pmYearly[y]["Billable Amount"]
+      }));
+
+      let maxHourMonth = { Month: '-', "Duration (decimal)": 0 };
+      let maxBilledMonth = { Month: '-', "Billable Amount": 0 };
+      pmMonthlyArr.forEach(item => {
+        if (item["Duration (decimal)"] > maxHourMonth["Duration (decimal)"]) maxHourMonth = item;
+        if (item["Billable Amount"] > maxBilledMonth["Billable Amount"]) maxBilledMonth = item;
+      });
+
+      let maxHourYear = { Year: '-', "Duration (decimal)": 0 };
+      let maxBilledYear = { Year: '-', "Billable Amount": 0 };
+      pmYearlyArr.forEach(item => {
+        if (item["Duration (decimal)"] > maxHourYear["Duration (decimal)"]) maxHourYear = item;
+        if (item["Billable Amount"] > maxBilledYear["Billable Amount"]) maxBilledYear = item;
+      });
+
+      document.getElementById('pm-max-hours-kpi').innerText = maxHourYear.Year + " / " + maxHourMonth.Month;
+      document.getElementById('pm-max-hours-val').innerText = `Max Hrs: ${maxHourMonth["Duration (decimal)"].toFixed(1)} (m) / ${maxHourYear["Duration (decimal)"].toFixed(1)} (y)`;
+      document.getElementById('pm-max-billed-kpi').innerText = maxBilledYear.Year + " / " + maxBilledMonth.Month;
+      document.getElementById('pm-max-billed-val').innerText = `Max Billed: ${formatCurrency(maxBilledMonth["Billable Amount"])} (m) / ${formatCurrency(maxBilledYear["Billable Amount"])} (y)`;
+
+      const pmStages = data.projects.stage_totals.filter(s => pmProjectNames.includes(s["Project"]) && s["Stage"]);
+      const stageTotals = {};
+      pmStages.forEach(s => {
+        if (!stageTotals[s.Stage]) stageTotals[s.Stage] = { "Duration (decimal)": 0, "Billable Amount": 0 };
+        stageTotals[s.Stage]["Duration (decimal)"] += s["Duration (decimal)"] || 0;
+        stageTotals[s.Stage]["Billable Amount"] += s["Billable Amount"] || 0;
+      });
+      const stageArr = Object.keys(stageTotals).map(st => ({
+        Stage: st,
+        "Duration (decimal)": stageTotals[st]["Duration (decimal)"],
+        "Billable Amount": stageTotals[st]["Billable Amount"]
+      }));
+      
+      if (activeCharts['pm-stage']) activeCharts['pm-stage'].destroy();
+      activeCharts['pm-stage'] = new ApexCharts(document.querySelector("#chart-pm-stage"), {
+        series: [{ data: stageArr.map(s => ({ x: s["Stage"] || "Unspecified", y: Math.round(s["Duration (decimal)"]) })) }],
+        chart: { type: 'treemap', height: 350, background: 'transparent', foreColor: '#000000', toolbar: { show: false } },
+        colors: ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'],
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        legend: { fontSize: '14.7px' }
+      });
+      activeCharts['pm-stage'].render();
+
+      if (activeCharts['pm-stage-cost']) activeCharts['pm-stage-cost'].destroy();
+      activeCharts['pm-stage-cost'] = new ApexCharts(document.querySelector("#chart-pm-stage-cost"), {
+        series: [{ data: stageArr.map(s => ({ x: s["Stage"] || "Unspecified", y: Math.round(s["Billable Amount"]) })) }],
+        chart: { type: 'treemap', height: 350, background: 'transparent', foreColor: '#000000', toolbar: { show: false } },
+        colors: ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899'],
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        tooltip: { y: { formatter: v => formatCurrency(v) } },
+        legend: { fontSize: '14.7px' }
+      });
+      activeCharts['pm-stage-cost'].render();
+
+      const sortedTrends = [...pmMonthlyArr].sort((a,b) => a.Month.localeCompare(b.Month));
+      if (activeCharts['pm-trend']) activeCharts['pm-trend'].destroy();
+
+      activeCharts['pm-trend'] = new ApexCharts(document.querySelector("#chart-pm-trend"), {
+        series: [{
+          name: 'Hours Logged',
+          data: sortedTrends.map(t => t["Duration (decimal)"].toFixed(1))
+        }, {
+          name: 'Billed Amount (₹)',
+          data: sortedTrends.map(t => t["Billable Amount"].toFixed(0))
+        }],
+        chart: { type: 'area', height: 350, toolbar: { show: false }, background: 'transparent', foreColor: '#000000' },
+        stroke: { curve: 'smooth', width: 2 },
+        xaxis: { categories: sortedTrends.map(t => t["Month"]), type: 'datetime', labels: { style: axisTextStyles } },
+        yaxis: [
+          { title: { text: 'Hours Logged', style: axisTextStyles }, labels: { style: axisTextStyles } },
+          { opposite: true, title: { text: 'Billed Amount (₹)', style: axisTextStyles }, labels: { style: axisTextStyles, formatter: v => formatCurrency(v) } }
+        ],
+        colors: ['#3b82f6', '#10b981'],
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        grid: { show: false },
+        legend: { fontSize: '14.7px' }
+      });
+      activeCharts['pm-trend'].render();
+    }
+
+    // User Details Searchable Single-select
+    let allUsersList = [];
+    let selectedUserVal = "";
+
+    function initUserDropdown() {
+      allUsersList = [...new Set(data.users.aggregates.map(u => u["User"]))].sort();
+      selectedUserVal = allUsersList[0];
+      
+      const container = document.getElementById('user-items');
+      container.innerHTML = '';
+      
+      allUsersList.forEach(u => {
+        const div = document.createElement('div');
+        div.className = 'multiselect-item';
+        div.innerText = u;
+        div.addEventListener('click', () => {
+          selectedUserVal = u;
+          document.getElementById('user-selected-label').innerText = u;
+          document.getElementById('user-list-container').classList.remove('open');
+          renderUserDetails();
+        });
+        container.appendChild(div);
+      });
+      
+      document.getElementById('user-selected-label').innerText = selectedUserVal;
+      renderUserDetails();
+    }
+
+    function filterUserList() {
+      const q = document.getElementById('user-search').value.toLowerCase();
+      const items = document.querySelectorAll('#user-items .multiselect-item');
+      items.forEach(item => {
+        const text = item.innerText.toLowerCase();
+        item.style.display = text.includes(q) ? 'block' : 'none';
+      });
+    }
+
+    function renderUserDetails() {
+      const selectedUser = selectedUserVal;
+      if (!selectedUser) return;
+
+      const userRecords = data.users.aggregates.filter(u => u["User"] === selectedUser);
+      
+      const totalHours = userRecords.reduce((sum, r) => sum + r["Duration (decimal)"], 0);
+      const totalCost = userRecords.reduce((sum, r) => sum + r["Billable Amount"], 0);
+      
+      document.getElementById('user-hours').innerText = totalHours.toFixed(1);
+      document.getElementById('user-cost').innerText = formatCurrency(totalCost);
+
+      const userMonthlyMap = {};
+      const userYearlyMap = {};
+      userRecords.forEach(r => {
+        userMonthlyMap[r["Month"]] = (userMonthlyMap[r["Month"]] || { hours: 0, cost: 0 });
+        userMonthlyMap[r["Month"]].hours += r["Duration (decimal)"];
+        userMonthlyMap[r["Month"]].cost += r["Billable Amount"];
+
+        userYearlyMap[r["Year"]] = (userYearlyMap[r["Year"]] || 0) + r["Duration (decimal)"];
+      });
+
+      let maxMonth = { Month: '-', Hours: 0 };
+      Object.entries(userMonthlyMap).forEach(([m, val]) => {
+        if (val.hours > maxMonth.Hours) maxMonth = { Month: m, Hours: val.hours };
+      });
+
+      let maxYear = { Year: '-', Hours: 0 };
+      Object.entries(userYearlyMap).forEach(([y, h]) => {
+        if (h > maxYear.Hours) maxYear = { Year: y, Hours: h };
+      });
+
+      document.getElementById('user-max-year-kpi').innerText = maxYear.Year;
+      document.getElementById('user-max-year-val').innerText = `Max Hours: ${maxYear.Hours.toFixed(1)}`;
+      document.getElementById('user-max-month-kpi').innerText = maxMonth.Month;
+      document.getElementById('user-max-month-val').innerText = `Max Hours: ${maxMonth.Hours.toFixed(1)}`;
+
+      const projMap = {};
+      userRecords.forEach(r => {
+        if (!projMap[r["Project"]]) projMap[r["Project"]] = { hours: 0, cost: 0 };
+        projMap[r["Project"]].hours += r["Duration (decimal)"];
+        projMap[r["Project"]].cost += r["Billable Amount"];
+      });
+
+      const sortedProjKeys = Object.keys(projMap).sort((a,b) => projMap[b].hours - projMap[a].hours).slice(0, 10);
+      const maxUserCostVal = Math.max(...sortedProjKeys.map(k => projMap[k].cost), 1);
+      
+      if (activeCharts['user-projects']) activeCharts['user-projects'].destroy();
+
+      activeCharts['user-projects'] = new ApexCharts(document.querySelector("#chart-user-projects"), {
+        series: [{
+          name: 'Billed Amount (₹)',
+          data: sortedProjKeys.map(k => projMap[k].cost)
+        }],
+        chart: { 
+          type: 'bar', 
+          height: 380, 
+          toolbar: { show: false }, 
+          background: 'transparent', 
+          foreColor: '#000000' 
+        },
+        colors: ['#10b981'],
+        plotOptions: { 
+          bar: { 
+            borderRadius: 4, 
+            horizontal: true,
+            dataLabels: {
+              position: 'top' // Place label at the end of the bar
+            }
+          } 
+        },
+        dataLabels: {
+          enabled: true,
+          textAnchor: 'start',
+          offsetX: 10,
+          style: {
+            fontSize: '14.7px', /* 11pt */
+            fontFamily: 'Plus Jakarta Sans, Outfit, sans-serif',
+            colors: ['#f3f4f6']
+          },
+          formatter: function(val, opt) {
+            const key = sortedProjKeys[opt.dataPointIndex];
+            const hrs = projMap[key].hours.toFixed(1);
+            return `${formatCurrency(val)} (${hrs} hrs)`;
+          }
+        },
+        xaxis: {
+          categories: sortedProjKeys,
+          labels: { 
+            style: axisTextStyles,
+            formatter: v => formatCurrency(v)
+          },
+          min: 0,
+          max: maxUserCostVal * 1.55 // Guarantee 55% extra space for labels
+        },
+        yaxis: { 
+          labels: { 
+            style: axisTextStyles,
+            formatter: function(val) {
+              if (!val) return '';
+              return val.length > 20 ? val.substring(0, 17) + '...' : val;
+            }
+          } 
+        },
+        grid: { show: false },
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        tooltip: {
+          y: {
+            formatter: (v, opts) => {
+              const key = sortedProjKeys[opts.dataPointIndex];
+              const hrs = projMap[key].hours.toFixed(1);
+              return `${formatCurrency(v)} (${hrs} hrs)`;
+            }
+          }
+        }
+      });
+      activeCharts['user-projects'].render();
+
+      // Monthly Hours & Billed Amount (stretched across entire screen)
+      const sortedMonths = Object.keys(userMonthlyMap).sort();
+      if (activeCharts['user-trend']) activeCharts['user-trend'].destroy();
+
+      activeCharts['user-trend'] = new ApexCharts(document.querySelector("#chart-user-trend"), {
+        series: [{
+          name: 'Monthly Hours',
+          type: 'column',
+          data: sortedMonths.map(m => userMonthlyMap[m].hours.toFixed(1))
+        }, {
+          name: 'Billed Amount (₹)',
+          type: 'line',
+          data: sortedMonths.map(m => userMonthlyMap[m].cost.toFixed(0))
+        }],
+        chart: { 
+          type: 'line', 
+          height: 350, 
+          toolbar: { show: false }, 
+          background: 'transparent', 
+          foreColor: '#000000' 
+        },
+        stroke: { curve: 'smooth', width: [0, 3] },
+        xaxis: { categories: sortedMonths, type: 'datetime', labels: { style: axisTextStyles } },
+        yaxis: [
+          { title: { text: 'Hours Logged', style: axisTextStyles }, labels: { style: axisTextStyles } },
+          { opposite: true, title: { text: 'Billed Amount (₹)', style: axisTextStyles }, labels: { style: axisTextStyles, formatter: v => formatCurrency(v) } }
+        ],
+        colors: ['#e11d48', '#10b981'],
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        grid: { show: false },
+        legend: { fontSize: '14.7px' }
+      });
+      activeCharts['user-trend'].render();
+    }
+
+    // Rate Tab with Searchable Dropdown & Smooth Graph
+    let rateTimelineChart = null;
+    let selectedUsersList = [];
+
+    function initRateTab() {
+      const users = [...new Set(data.users.rate_changes.map(c => c.User))].sort();
+      selectedUsersList = users.slice(0, 5); // Default first 5
+      
+      renderDropdownItems(users);
+      updateRateTimelineGraph();
+      populateRateLog();
+    }
+
+    function renderDropdownItems(users) {
+      const container = document.getElementById('dropdown-items');
+      container.innerHTML = '';
+      
+      users.forEach(user => {
+        const div = document.createElement('div');
+        div.className = 'multiselect-item';
+        
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = user;
+        cb.checked = selectedUsersList.includes(user);
+        
+        cb.addEventListener('change', function() {
+          const checked = Array.from(document.querySelectorAll('#dropdown-items input:checked')).map(c => c.value);
+          if (checked.length > 5) {
+            this.checked = false;
+            alert("You can select up to 5 users concurrently.");
+            return;
+          }
+          selectedUsersList = checked;
+          updateSelectedLabel();
+          updateRateTimelineGraph();
+        });
+        
+        div.appendChild(cb);
+        div.appendChild(document.createTextNode(user));
+        container.appendChild(div);
+      });
+      
+      updateSelectedLabel();
+    }
+
+    function updateSelectedLabel() {
+      const label = document.getElementById('multiselect-selected-label');
+      if (selectedUsersList.length === 0) {
+        label.innerText = "Select Users...";
+      } else {
+        label.innerText = `${selectedUsersList.length} User(s) Selected`;
+      }
+    }
+
+    function filterDropdownList() {
+      const query = document.getElementById('dropdown-search').value.toLowerCase();
+      const items = document.querySelectorAll('#dropdown-items .multiselect-item');
+      items.forEach(item => {
+        const name = item.innerText.toLowerCase();
+        item.style.display = name.includes(query) ? 'flex' : 'none';
+      });
+    }
+
+    function updateRateTimelineGraph() {
+      const series = [];
+
+      selectedUsersList.forEach(user => {
+        const userChanges = data.users.rate_changes.filter(c => c.User === user);
+        const validChanges = userChanges.filter(c => c["New Rate"] > 0);
+        
+        const dataPoints = [];
+        validChanges.forEach((change, index) => {
+          const [d, m, y] = change.Date.split('/');
+          const dateStr = `${y}-${m}-${d}`;
+          const timestamp = new Date(dateStr).getTime();
+          dataPoints.push({ x: timestamp, y: change["New Rate"] });
+        });
+
+        dataPoints.sort((a, b) => a.x - b.x);
+
+        const dedupedPoints = [];
+        dataPoints.forEach(pt => {
+          if (dedupedPoints.length > 0 && dedupedPoints[dedupedPoints.length - 1].x === pt.x) {
+            dedupedPoints[dedupedPoints.length - 1].y = Math.max(dedupedPoints[dedupedPoints.length - 1].y, pt.y);
+          } else {
+            dedupedPoints.push(pt);
+          }
+        });
+
+        if (dedupedPoints.length > 0) {
+          dedupedPoints.push({ x: new Date().getTime(), y: dedupedPoints[dedupedPoints.length - 1].y });
+        }
+
+        series.push({
+          name: user,
+          data: dedupedPoints
+        });
+      });
+
+      if (rateTimelineChart) rateTimelineChart.destroy();
+
+      rateTimelineChart = new ApexCharts(document.querySelector("#chart-rates-timeline"), {
+        series: series,
+        chart: { type: 'line', height: 380, background: 'transparent', foreColor: '#000000', toolbar: { show: false } },
+        stroke: { curve: 'smooth', width: 3 },
+        markers: { size: 6, strokeWidth: 0, hover: { size: 8 } },
+        xaxis: {
+          type: 'datetime',
+          labels: { style: axisTextStyles }
+        },
+        yaxis: {
+          title: { text: 'Billable Rate (₹)', style: axisTextStyles },
+          labels: { style: axisTextStyles }
+        },
+        tooltip: {
+          x: { format: 'MMMM yyyy' },
+          y: { formatter: v => `₹${v.toFixed(2)}` }
+        },
+        theme: { mode: 'light' }, dataLabels: { enabled: false },
+        grid: { show: false },
+        legend: { fontSize: '14.7px' }
+      });
+      rateTimelineChart.render();
+    }
+
+    function populateRateLog() {
+      const tbody = document.getElementById('rate-log-body');
+      tbody.innerHTML = '';
+      data.users.rate_changes.forEach(change => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${change.User}</strong></td>
+          <td>${change.Email || '-'}</td>
+          <td>${change.Date}</td>
+          <td>₹${change["Old Rate"].toFixed(2)}</td>
+          <td>₹${change["New Rate"].toFixed(2)}</td>
+          <td>
+            <span class="badge ${change.Type === 'Initial Rate' ? 'badge-blue' : 'badge-green'}">
+              ${change.Type}
+            </span>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function filterRateLog() {
+      const q = document.getElementById('rate-search').value.toLowerCase();
+      const rows = document.querySelectorAll('#rate-log-body tr');
+      rows.forEach(row => {
+        const text = row.innerText.toLowerCase();
+        row.style.display = text.includes(q) ? '' : 'none';
+      });
+    }
+
+    // --- Project Budgets Tab Implementation ---
+    let budgetSortColumn = 'Project';
+    let budgetSortDirection = 'asc';
+
+    let budgetChartHoursObj = null;
+    let budgetChartAmountsObj = null;
+    let budgetChartCashflowObj = null;
+    let budgetChartTeamObj = null;
+
+    function initBudgetTab() {
+      const projects = window.projectData || [];
+      
+      // Populate Project Managers dropdown filter
+      const managers = [...new Set(projects.map(p => p["Project Manager"]).filter(Boolean))].sort();
+      const managerFilter = document.getElementById('budget-manager-filter');
+      managerFilter.innerHTML = '<option value="">All Project Managers</option>';
+      managers.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m;
+        managerFilter.appendChild(opt);
+      });
+
+      // Filter events
+      document.getElementById('budget-search').addEventListener('input', updateBudgetTab);
+      managerFilter.addEventListener('change', updateBudgetTab);
+      document.getElementById('budget-status-filter').addEventListener('change', updateBudgetTab);
+
+      updateBudgetTab();
+    }
+
+    function updateBudgetTab() {
+      const projects = window.projectData || [];
+      const searchQuery = document.getElementById('budget-search').value.toLowerCase().trim();
+      const managerFilterVal = document.getElementById('budget-manager-filter').value;
+      const statusFilterVal = document.getElementById('budget-status-filter').value;
+
+      // Filter data
+      let filtered = projects.filter(p => {
+        const matchesSearch = p["Project"].toLowerCase().includes(searchQuery);
+        const matchesManager = !managerFilterVal || p["Project Manager"] === managerFilterVal;
+        const matchesStatus = !statusFilterVal || p["Status"] === statusFilterVal;
+        return matchesSearch && matchesManager && matchesStatus;
+      });
+
+      // Update KPIs based on current filtered projects
+      let totalTracked = 0;
+      let totalEstimated = 0;
+      let totalRemaining = 0;
+      let totalOverage = 0;
+
+      filtered.forEach(p => {
+        totalTracked += p["Tracked (h)"] || 0;
+        totalEstimated += p["Estimated (h)"] || 0;
+        totalRemaining += p["Remaining (h)"] || 0;
+        totalOverage += p["Overage (h)"] || 0;
+      });
+
+      document.getElementById('budget-kpi-tracked').innerText = totalTracked.toFixed(1);
+      document.getElementById('budget-kpi-estimated').innerText = totalEstimated.toFixed(1);
+      document.getElementById('budget-kpi-remaining').innerText = totalRemaining.toFixed(1);
+      document.getElementById('budget-kpi-overage').innerText = totalOverage.toFixed(1);
+
+      // Render Top Exception Lists
+      renderBudgetTopLists(filtered);
+
+      // Sort and Render Table
+      sortAndRenderBudgetTable(filtered);
+
+      // Render Charts
+      renderBudgetCharts(filtered);
+    }
+
+    function renderBudgetTopLists(filteredData) {
+      const overBudgetList = document.getElementById('budget-overbudget-list');
+      const overTimeList = document.getElementById('budget-overtime-list');
+
+      // Helper to compute budget progress: (1.75 * Amount * 100) / Recd Fees
+      const getBudgetProgress = p => {
+        const recdFees = p["Recd Fees"] || 0;
+        const amount = p["Amount (₹)"] || 0;
+        return recdFees > 0 ? (1.75 * amount * 100) / recdFees : 0;
+      };
+
+      // 1. Populate Over-budget
+      const overBudgetProjects = filteredData
+        .map(p => ({ ...p, _budgetProgress: getBudgetProgress(p) }))
+        .filter(p => p._budgetProgress > 100)
+        .sort((a, b) => b._budgetProgress - a._budgetProgress);
+
+      overBudgetList.innerHTML = '';
+      if (overBudgetProjects.length > 0) {
+        overBudgetProjects.forEach(p => {
+          const item = document.createElement('div');
+          item.className = 'list-item';
+          item.innerHTML = `
+            <span class="list-item-name">${p.Project}</span>
+            <span class="list-item-value">${p._budgetProgress.toFixed(1)}%</span>
+          `;
+          overBudgetList.appendChild(item);
+        });
+      } else {
+        overBudgetList.innerHTML = '<div class="list-empty">All projects are within budget!</div>';
+      }
+
+      // 2. Populate Over-time
+      const overTimeProjects = filteredData
+        .filter(p => (p["Progress(%)"] || 0) > 100)
+        .sort((a, b) => (b["Progress(%)"] || 0) - (a["Progress(%)"] || 0));
+
+      overTimeList.innerHTML = '';
+      if (overTimeProjects.length > 0) {
+        overTimeProjects.forEach(p => {
+          const item = document.createElement('div');
+          item.className = 'list-item';
+          item.innerHTML = `
+            <span class="list-item-name">${p.Project}</span>
+            <span class="list-item-value" style="background-color: rgba(245, 158, 11, 0.1); color: var(--accent-amber);">${(p["Progress(%)"] || 0).toFixed(1)}%</span>
+          `;
+          overTimeList.appendChild(item);
+        });
+      } else {
+        overTimeList.innerHTML = '<div class="list-empty">All projects are within hours!</div>';
+      }
+    }
+
+    function sortAndRenderBudgetTable(filteredData) {
+      const dataWithCalculated = filteredData.map(p => {
+        const recdFees = p["Recd Fees"] || 0;
+        const totalFees = p["Total Fees"] || 0;
+        const amount = p["Amount (₹)"] || 0;
+        return {
+          ...p,
+          _budgetProgress: recdFees > 0 ? (1.75 * amount * 100) / recdFees : 0,
+          _recdPercent: totalFees > 0 ? (recdFees * 100) / totalFees : 0,
+          _stageHoursPending: (recdFees - 1.75 * amount) / 1500,
+          _totalHoursPending: (totalFees - 1.75 * amount) / 1500
+        };
+      });
+
+      // Sort
+      const sorted = [...dataWithCalculated].sort((a, b) => {
+        let valA = a[budgetSortColumn];
+        let valB = b[budgetSortColumn];
+
+        if (valA === null || valA === undefined) valA = budgetSortDirection === 'asc' ? Infinity : -Infinity;
+        if (valB === null || valB === undefined) valB = budgetSortDirection === 'asc' ? Infinity : -Infinity;
+
+        if (typeof valA === 'string') {
+          return budgetSortDirection === 'asc' 
+            ? valA.localeCompare(valB) 
+            : valB.localeCompare(valA);
+        } else {
+          return budgetSortDirection === 'asc' 
+            ? valA - valB 
+            : valB - valA;
+        }
+      });
+
+      // Render
+      const tbody = document.getElementById('budget-table-body');
+      tbody.innerHTML = '';
+
+      sorted.forEach(p => {
+        const tr = document.createElement('tr');
+        
+        // Progress bar color based on hours progress
+        const progressHours = p["Progress(%)"] || 0;
+        let hoursColor = 'var(--accent-green)';
+        if (progressHours >= 80 && progressHours <= 100) {
+          hoursColor = 'var(--accent-amber)';
+        } else if (progressHours > 100) {
+          hoursColor = '#ef4444';
+        }
+
+        // Progress bar color based on budget progress
+        const progressBudget = p._budgetProgress || 0;
+        let budgetColor = 'var(--accent-green)';
+        if (progressBudget >= 80 && progressBudget <= 100) {
+          budgetColor = 'var(--accent-amber)';
+        } else if (progressBudget > 100) {
+          budgetColor = '#ef4444';
+        }
+
+        const estVal = p["Estimated (h)"] != null ? p["Estimated (h)"].toFixed(1) : '-';
+
+        tr.innerHTML = `
+          <td><strong>${p["Project"]}</strong></td>
+          <td>${p["Project Manager"] || '-'}</td>
+          <td>${p["Tracked (h)"].toFixed(1)}</td>
+          <td>${estVal}</td>
+          <td>
+            <div class="progress-cell">
+              <div class="progress-bar-bg">
+                <div class="progress-bar-fill" style="width: ${Math.min(progressHours, 100)}%; background-color: ${hoursColor};"></div>
+              </div>
+              <span>${progressHours.toFixed(1)}%</span>
+            </div>
+          </td>
+          <td>
+            <div class="progress-cell">
+              <div class="progress-bar-bg">
+                <div class="progress-bar-fill" style="width: ${Math.min(progressBudget, 100)}%; background-color: ${budgetColor};"></div>
+              </div>
+              <span>${progressBudget.toFixed(1)}%</span>
+            </div>
+          </td>
+          <td>${p._recdPercent.toFixed(1)}%</td>
+          <td>${p._stageHoursPending.toFixed(1)}</td>
+          <td>${p._totalHoursPending.toFixed(1)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function sortBudgetTable(column) {
+      if (budgetSortColumn === column) {
+        budgetSortDirection = budgetSortDirection === 'asc' ? 'desc' : 'asc';
+      } else {
+        budgetSortColumn = column;
+        budgetSortDirection = 'asc';
+      }
+      updateBudgetTab();
+    }
+
+    function renderBudgetCharts(filteredData) {
+      // Destroy previous chart instances
+      if (budgetChartHoursObj) budgetChartHoursObj.destroy();
+      if (budgetChartAmountsObj) budgetChartAmountsObj.destroy();
+      if (budgetChartCashflowObj) budgetChartCashflowObj.destroy();
+      if (budgetChartTeamObj) budgetChartTeamObj.destroy();
+
+      // --- Graph 1: Top 5 Projects: Budget vs Actual hours (horizontal bars) ---
+      const topHours = [...filteredData]
+        .sort((a, b) => (b["Estimated (h)"] || 0) - (a["Estimated (h)"] || 0))
+        .slice(0, 5);
+
+      if (topHours.length > 0) {
+        budgetChartHoursObj = new ApexCharts(document.querySelector("#budget-chart-hours"), {
+          series: [
+            { name: 'Budgeted (h)', data: topHours.map(p => (p["Estimated (h)"] || 0).toFixed(1)) },
+            { name: 'Tracked (h)', data: topHours.map(p => (p["Tracked (h)"] || 0).toFixed(1)) }
+          ],
+          chart: { type: 'bar', height: 280, background: 'transparent', foreColor: '#000000', toolbar: { show: false } },
+          colors: ['#a855f7', '#3b82f6'],
+          plotOptions: { bar: { horizontal: true, barHeight: '65%', borderRadius: 4 } },
+          labels: topHours.map(p => p["Project"]),
+          xaxis: { labels: { style: axisTextStyles } },
+          yaxis: { labels: { style: axisTextStyles } },
+          theme: { mode: 'light' }, dataLabels: { enabled: false },
+          grid: { show: false },
+          legend: { position: 'top', horizontalAlign: 'right' }
+        });
+        budgetChartHoursObj.render();
+      } else {
+        document.querySelector("#budget-chart-hours").innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);">No data to display</div>';
+      }
+
+      // --- Graph 2: Top 5 Projects: Budget vs Actual amounts (budget is Total Fee) ---
+      const topAmounts = [...filteredData]
+        .sort((a, b) => (b["Total Fees"] || 0) - (a["Total Fees"] || 0))
+        .slice(0, 5);
+
+      if (topAmounts.length > 0) {
+        budgetChartAmountsObj = new ApexCharts(document.querySelector("#budget-chart-amounts"), {
+          series: [
+            { name: 'Total Fee (₹)', data: topAmounts.map(p => (p["Total Fees"] || 0).toFixed(0)) },
+            { name: 'Tracked (₹)', data: topAmounts.map(p => (p["Amount (₹)"] || 0).toFixed(0)) }
+          ],
+          chart: { type: 'bar', height: 280, background: 'transparent', foreColor: '#000000', toolbar: { show: false } },
+          colors: ['#22c55e', '#ef4444'],
+          plotOptions: { bar: { horizontal: true, barHeight: '65%', borderRadius: 4 } },
+          labels: topAmounts.map(p => p["Project"]),
+          xaxis: { labels: { style: axisTextStyles } },
+          yaxis: { labels: { style: axisTextStyles } },
+          theme: { mode: 'light' }, dataLabels: { enabled: false },
+          grid: { show: false },
+          legend: { position: 'top', horizontalAlign: 'right' }
+        });
+        budgetChartAmountsObj.render();
+      } else {
+        document.querySelector("#budget-chart-amounts").innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);">No data to display</div>';
+      }
+
+      // --- Graph 3: Top 5 Projects: Cash Flow ((1.75*Amount) vs Fee Recd) ---
+      const topCashflow = [...filteredData]
+        .sort((a, b) => (b["Recd Fees"] || 0) - (a["Recd Fees"] || 0))
+        .slice(0, 5);
+
+      if (topCashflow.length > 0) {
+        budgetChartCashflowObj = new ApexCharts(document.querySelector("#budget-chart-cashflow"), {
+          series: [
+            { name: 'Cost (1.75 * Tracked) (₹)', data: topCashflow.map(p => (1.75 * (p["Amount (₹)"] || 0)).toFixed(0)) },
+            { name: 'Fee Received (₹)', data: topCashflow.map(p => (p["Recd Fees"] || 0).toFixed(0)) }
+          ],
+          chart: { type: 'bar', height: 280, background: 'transparent', foreColor: '#000000', toolbar: { show: false } },
+          colors: ['#f59e0b', '#10b981'],
+          plotOptions: { bar: { horizontal: true, barHeight: '65%', borderRadius: 4 } },
+          labels: topCashflow.map(p => p["Project"]),
+          xaxis: { labels: { style: axisTextStyles } },
+          yaxis: { labels: { style: axisTextStyles } },
+          theme: { mode: 'light' }, dataLabels: { enabled: false },
+          grid: { show: false },
+          legend: { position: 'top', horizontalAlign: 'right' }
+        });
+        budgetChartCashflowObj.render();
+      } else {
+        document.querySelector("#budget-chart-cashflow").innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);">No data to display</div>';
+      }
+
+      // --- Graph 4: Top 5 Team: Hours billed by users ---
+      const userHoursMap = {};
+      if (data && data.users && data.users.aggregates) {
+        data.users.aggregates.forEach(r => {
+          const user = r["User"];
+          const hours = r["Duration (decimal)"] || 0;
+          userHoursMap[user] = (userHoursMap[user] || 0) + hours;
+        });
+      }
+      const topTeam = Object.entries(userHoursMap)
+        .map(([user, hours]) => ({ user, hours }))
+        .sort((a, b) => b.hours - a.hours)
+        .slice(0, 5);
+
+      if (topTeam.length > 0) {
+        budgetChartTeamObj = new ApexCharts(document.querySelector("#budget-chart-team"), {
+          series: [{ name: 'Billed Hours', data: topTeam.map(t => t.hours.toFixed(1)) }],
+          chart: { type: 'bar', height: 280, background: 'transparent', foreColor: '#000000', toolbar: { show: false } },
+          colors: ['#06b6d4'],
+          plotOptions: { bar: { horizontal: true, barHeight: '55%', borderRadius: 4, dataLabels: { position: 'top' } } },
+          labels: topTeam.map(t => t.user),
+          xaxis: { labels: { style: axisTextStyles } },
+          yaxis: { labels: { align: 'right', style: axisTextStyles } },
+          dataLabels: { enabled: true, style: { colors: ['#000000'] }, offsetX: 30 },
+          theme: { mode: 'light' }, dataLabels: { enabled: false },
+          grid: { show: false },
+          legend: { show: false }
+        });
+        budgetChartTeamObj.render();
+      } else {
+        document.querySelector("#budget-chart-team").innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);">No team hours to display</div>';
+      }
+    }
+
+    async function triggerClockifySync() {
+      const btn = document.getElementById('sync-button');
+      const spinner = document.getElementById('sync-spinner');
+      const text = document.getElementById('sync-text');
+      
+      btn.disabled = true;
+      spinner.style.display = 'block';
+      text.innerText = 'Syncing...';
+      
+      const host = window.location.protocol === 'file:' ? 'http://localhost:8000' : '';
+      try {
+        const response = await fetch(`${host}/api/sync`, { method: 'POST' });
+        const result = await response.json();
+        if (response.ok) {
+          alert('Sync completed successfully! Reloading...');
+          const url = new URL(window.location.href);
+          url.searchParams.set('t', Date.now().toString());
+          window.location.href = url.toString();
+        } else {
+          alert('Sync failed: ' + (result.message || response.statusText));
+        }
+      } catch (error) {
+        console.error(error);
+        alert('Could not connect to the local server. Make sure "python3 server.py" is running!');
+      } finally {
+        btn.disabled = false;
+        spinner.style.display = 'none';
+        text.innerText = 'Sync Clockify Data';
+      }
+    }
+
+    window.addEventListener('load', () => {
+      initOverview();
+      initProjectDropdown();
+      initPMDropdown();
+      initUserDropdown();
+      initRateTab();
+      initBudgetTab();
+    });
+  </script>
+</body>
+</html>
