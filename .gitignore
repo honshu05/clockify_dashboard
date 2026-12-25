@@ -1,7 +1,32 @@
 # Environment Variables & Secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.*.example
+deploy/cloud.env
+*.pem
+*.p12
+*.key
+
+# Local SQLite databases & real data exports (never committed)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+/uploads/
+
+# Tauri & Rust build artifacts
+tauri_app/src-tauri/target/
+.run/
+test-results/
+playwright-report/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.claude/settings.local.json
 *.pem
 *.key
 

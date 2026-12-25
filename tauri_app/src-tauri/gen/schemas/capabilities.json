@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default permissions for Terranix Clockify Dashboard","local":true,"windows":["main","view-*"],"permissions":["core:default","dialog:default","dialog:allow-open","dialog:allow-save"]}}

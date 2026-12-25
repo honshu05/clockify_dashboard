@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <title>Terranix Clockify Dashboard</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --border: #dfe4ec;
+      --text: #1b2430;
+      --muted: #5d6b7e;
+      --accent: #1d4ed8;
+      --accent-hover: #1e40af;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --err: #b91c1c;
+      --err-bg: #fee2e2;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+    .tag { font-size: 11px; color: var(--muted); font-weight: 600; background: #eef2ff; padding: 2px 8px; border-radius: 999px; color: var(--accent); }
+    .db-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #f1f5f9;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 13px;
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); }
+    .badge-err { background: var(--err-bg); color: var(--err); }
+    .badge-neutral { background: #e2e8f0; color: #334155; }
+    main { max-width: 1200px; margin: 22px auto; padding: 0 22px 60px; }
+    .warning-banner {
+      background: var(--warn-bg);
+      color: #78350f;
+      border: 1px solid #fcd34d;
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      margin-bottom: 14px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #1b2430;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+      max-width: 440px;
+      z-index: 99;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+    .toast.error { background: var(--err); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid var(--border); }
+    .tab {
+      padding: 10px 14px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 14px;
+    }
+    @media (max-width: 640px) {
+      header { flex-wrap: wrap; padding: 12px 14px; }
+      .db-pill { width: 100%; justify-content: flex-start; flex-wrap: wrap; border-radius: var(--radius); }
+      main { padding: 0 12px 48px; }
+      input[type="text"], input[type="password"] { min-width: 0; width: 100%; }
+      .grid { grid-template-columns: 1fr !important; }
+    }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 8px; font-size: 16px; }
+    .card p { margin: 0 0 12px; color: var(--muted); line-height: 1.45; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+    .stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .stat .label { font-size: 12px; color: var(--muted); }
+    .stat .val { font-size: 20px; font-weight: 700; margin-top: 4px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input[type="text"], input[type="password"] {
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 13px;
+      min-width: 220px;
+      flex: 1;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.primary:hover { background: var(--accent-hover); }
+    button.danger { color: var(--err); border-color: #fecaca; background: #fff5f5; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button:focus-visible, input:focus-visible, .tab:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; background: #f8fafc; }
+    pre.log-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.45;
+      max-height: 300px;
+      overflow: auto;
+      white-space: pre-wrap;
+      margin: 10px 0 0;
+    }
+    .view-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .view-card h3 { margin: 0; font-size: 15px; }
+    .view-card p { margin: 0; font-size: 13px; color: var(--muted); }
+    .small { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-dot"></span>
+      Terranix Clockify Dashboard
+      <span class="tag">Tauri v2 + SQLite</span>
+    </div>
+    <div class="db-pill" id="dbPill">Loading...</div>
+  </header>
+
+  <main>
+    <div id="warnings" aria-live="polite"></div>
+
+    <div class="tabs" role="tablist" aria-label="Dashboard Hub Sections">
+      <button class="tab active" role="tab" id="tab-btn-dashboards" aria-controls="tab-dashboards" aria-selected="true" data-tab="dashboards">Dashboards</button>
+      <button class="tab" role="tab" id="tab-btn-database" aria-controls="tab-database" aria-selected="false" data-tab="database">Database (Plug-in / Out)</button>
+      <button class="tab" role="tab" id="tab-btn-connectors" aria-controls="tab-connectors" aria-selected="false" data-tab="connectors">Data Sources & Scripts</button>
+      <button class="tab" role="tab" id="tab-btn-batches" aria-controls="tab-batches" aria-selected="false" data-tab="batches">Batch History</button>
+      <button class="tab" role="tab" id="tab-btn-settings" aria-controls="tab-settings" aria-selected="false" data-tab="settings">Settings</button>
+    </div>
+
+    <!-- DASHBOARDS -->
+    <section class="panel active" role="tabpanel" aria-labelledby="tab-btn-dashboards" id="tab-dashboards">
+      <div class="card">
+        <h2>Active Database Overview</h2>
+        <div class="stat-grid" id="statGrid"></div>
+      </div>
+      <div class="grid" id="viewsGrid"></div>
+    </section>
+
+    <!-- DATABASE -->
+    <section class="panel" role="tabpanel" aria-labelledby="tab-btn-database" id="tab-database">
+      <div class="card">
+        <h2>Create New SQLite DB</h2>
+        <p>Create a fresh versioned database in your chosen folder using the native macOS Save dialog.</p>
+        <div class="row">
+          <input type="text" id="newDbPath" placeholder="/path/to/terranix_dashboard.db" />
+          <button onclick="pickSavePath('newDbPath', 'terranix_dashboard.db')">Choose...</button>
+          <input type="text" id="newDbLabel" placeholder="Workspace label (e.g. Terranix FY26-27)" style="max-width:240px;" />
+          <button class="primary" onclick="createDb()">Create & Mount</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Plug In (Open / Switch SQLite DB)</h2>
+        <p>Open any compatible <code>.db</code> file. Toggle Read-Only to safely inspect snapshots shared by colleagues.</p>
+        <div class="row">
+          <input type="text" id="openDbPath" placeholder="/path/to/shared_snapshot.db" />
+          <button onclick="pickOpenDb('openDbPath')">Browse...</button>
+          <label class="row" style="gap:6px;"><input type="checkbox" id="openReadOnly" /> Read-Only</label>
+          <button class="primary" onclick="openDb()">Plug In DB</button>
+          <button class="danger" onclick="detachDb()">Detach</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Plug Out (Export Atomic Snapshot)</h2>
+        <p>Uses SQLite Online Backup API for a crash-safe copy. Optional sanitize strips billing rates, amounts, and emails.</p>
+        <div class="row">
+          <input type="text" id="exportDbPath" placeholder="/path/to/shareable_snapshot.db" />
+          <button onclick="pickSavePath('exportDbPath', 'terranix_snapshot.db')">Choose...</button>
+          <label class="row" style="gap:6px;"><input type="checkbox" id="exportSanitize" /> Sanitize</label>
+          <button class="primary" onclick="exportDb()">Export Snapshot</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Recent Databases</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Label</th><th>Path</th><th>Last Opened</th><th>Action</th></tr></thead>
+            <tbody id="recentDbsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONNECTORS -->
+    <section class="panel" role="tabpanel" aria-labelledby="tab-btn-connectors" id="tab-connectors">
+      <div class="card" id="jobDrawer" style="display:none;">
+        <div class="row" style="justify-content:space-between;">
+          <h2 id="jobTitle">Job Runner</h2>
+          <button class="danger" id="cancelJobBtn" onclick="cancelJob()">Cancel</button>
+        </div>
+        <div class="small" id="jobMeta"></div>
+        <pre class="log-box" id="jobLogs"></pre>
+      </div>
+      <div class="grid" id="connectorsGrid" style="grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));"></div>
+    </section>
+
+    <!-- BATCHES -->
+    <section class="panel" role="tabpanel" aria-labelledby="tab-btn-batches" id="tab-batches">
+      <div class="card">
+        <h2>Import Batch History & Rollback</h2>
+        <p>Every import is tagged with an <code>import_batch</code> ID for atomic one-click rollback inside SQLite.</p>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Batch ID</th><th>Source</th><th>Rows</th><th>Status</th><th>Started</th><th>Action</th></tr></thead>
+            <tbody id="batchesBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="panel" role="tabpanel" aria-labelledby="tab-btn-settings" id="tab-settings">
+      <div class="card">
+        <h2>Workspace Folder</h2>
+        <p>Points to your Clockify Dashboard folder containing HTML views, Excel exports, and Python sub-scripts.</p>
+        <div class="row">
+          <input type="text" id="workspacePathInput" placeholder="/path/to/Clockify dashboard" />
+          <button onclick="pickWorkspaceFolder()">Browse...</button>
+          <button class="primary" onclick="saveWorkspace()">Save</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Clockify API Credentials (macOS Keychain)</h2>
+        <p>Stored natively in your macOS Keychain — never saved inside the SQLite <code>.db</code> file or <code>.app</code> bundle.</p>
+        <div class="row" style="margin-bottom:10px;">
+          <input type="password" id="apiKeyInput" placeholder="CLOCKIFY_API_KEY (leave blank to keep unchanged)" />
+          <span id="apiKeyStatus" class="badge badge-neutral">Checking</span>
+        </div>
+        <div class="row" style="margin-bottom:12px;">
+          <input type="text" id="workspaceIdInput" placeholder="CLOCKIFY_WORKSPACE_ID (leave blank to keep unchanged)" />
+          <span id="wsIdStatus" class="badge badge-neutral">Checking</span>
+        </div>
+        <button class="primary" onclick="saveSecrets()">Save to macOS Keychain</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const invoke = window.__TAURI__.core.invoke;
+    const dialog = window.__TAURI__.dialog;
+
+    let currentStatus = null;
+    let jobTimer = null;
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-selected', 'false');
+        });
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+        if (btn.dataset.tab === 'batches') loadBatches();
+        if (btn.dataset.tab === 'settings') loadSecrets();
+      });
+    });
+
+    document.getElementById('recentDbsBody').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action="open-db"]');
+      if (!btn) return;
+      quickOpen(btn.dataset.path, btn.dataset.ro === 'true');
+    });
+
+    document.getElementById('viewsGrid').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action="open-view"]');
+      if (!btn) return;
+      openView(btn.dataset.file, btn.dataset.title);
+    });
+
+    document.getElementById('connectorsGrid').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action="run-connector"]');
+      if (!btn || btn.disabled) return;
+      runConnector(btn.dataset.connId, btn.dataset.mode);
+    });
+
+    document.getElementById('batchesBody').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action="rollback-batch"]');
+      if (!btn) return;
+      rollbackBatch(btn.dataset.batchId);
+    });
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = isError ? 'toast error' : 'toast';
+      el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 4200);
+    }
+
+    function fmtBytes(n) {
+      if (!n) return '0 B';
+      const u = ['B', 'KB', 'MB', 'GB'];
+      let i = 0, v = n;
+      while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+      return v.toFixed(1) + ' ' + u[i];
+    }
+
+    async function pickOpenDb(inputId) {
+      const selected = await dialog.open({
+        multiple: false,
+        filters: [{ name: 'SQLite Database', extensions: ['db', 'sqlite', 'sqlite3'] }],
+      });
+      if (selected) document.getElementById(inputId).value = selected;
+    }
+
+    async function pickSavePath(inputId, defaultName) {
+      const selected = await dialog.save({
+        defaultPath: defaultName,
+        filters: [{ name: 'SQLite Database', extensions: ['db', 'sqlite'] }],
+      });
+      if (selected) document.getElementById(inputId).value = selected;
+    }
+
+    async function pickWorkspaceFolder() {
+      const selected = await dialog.open({ directory: true, multiple: false });
+      if (selected) document.getElementById('workspacePathInput').value = selected;
+    }
+
+    async function loadAll() {
+      const [info, status, views, connectors] = await Promise.all([
+        invoke('get_app_info'),
+        invoke('db_status'),
+        invoke('list_views'),
+        invoke('list_connectors'),
+      ]);
+      if (!document.getElementById('newDbPath').value) {
+        document.getElementById('newDbPath').value = info.default_db_path;
+      }
+      document.getElementById('workspacePathInput').value = info.workspace;
+      renderDbStatus(status);
+      renderViews(views);
+      renderConnectors(connectors);
+      loadJobStatus();
+    }
+
+    function renderDbStatus(s) {
+      currentStatus = s;
+      const pill = document.getElementById('dbPill');
+      if (!s.mounted) {
+        pill.innerHTML = `<span class="badge badge-warn">No DB Mounted</span> <span>Open or create one in Database tab</span>`;
+      } else {
+        const modeBadge = s.read_only
+          ? `<span class="badge badge-warn">Read-Only</span>`
+          : `<span class="badge badge-ok">Editable</span>`;
+        pill.innerHTML = `${modeBadge} <strong>${escapeHtml(s.db_name)}</strong> <span class="small">(${escapeHtml(fmtBytes(s.size_bytes))})</span>`;
+      }
+
+      document.getElementById('warnings').innerHTML = (s.warnings || [])
+        .map(w => `<div class="warning-banner">${escapeHtml(w)}</div>`).join('');
+
+      const counts = s.counts || {};
+      const items = [
+        ['Time Entries', counts.time_entries ?? '—'],
+        ['Projects', counts.projects ?? '—'],
+        ['Invoices', counts.invoices ?? '—'],
+        ['Onboarding', counts.project_onboarding ?? '—'],
+        ['Batches', counts.import_batches ?? '—'],
+        ['Cached Views', counts.computed_snapshots ?? '—'],
+      ];
+      document.getElementById('statGrid').innerHTML = items.map(([k, v]) =>
+        `<div class="stat"><div class="label">${escapeHtml(k)}</div><div class="val">${typeof v === 'number' ? v.toLocaleString() : escapeHtml(v)}</div></div>`
+      ).join('');
+
+      const recent = s.recent_dbs || [];
+      document.getElementById('recentDbsBody').innerHTML = recent.length
+        ? recent.map(r => `
+          <tr>
+            <td>${escapeHtml(r.label || '')}</td>
+            <td class="small">${escapeHtml(r.path)}</td>
+            <td class="small">${escapeHtml(r.last_opened || '')}</td>
+            <td>${r.exists
+              ? `<button type="button" data-action="open-db" data-path="${escapeHtml(r.path)}" data-ro="false">Open</button>
+                 <button type="button" data-action="open-db" data-path="${escapeHtml(r.path)}" data-ro="true">RO</button>`
+              : `<span class="badge badge-err">Missing</span>`}
+            </td>
+          </tr>`).join('')
+        : '<tr><td colspan="4" class="small">No recent databases yet.</td></tr>';
+    }
+
+    function renderViews(views) {
+      document.getElementById('viewsGrid').innerHTML = views.map(v => `
+        <div class="view-card">
+          <div>
+            <h3>${escapeHtml(v.label)}</h3>
+            <p>${escapeHtml(v.description)}</p>
+          </div>
+          <button type="button" class="primary" data-action="open-view" data-file="${escapeHtml(v.file)}" data-title="${escapeHtml(v.label)}">Open Native Window →</button>
+        </div>
+      `).join('');
+    }
+
+    async function openView(file, title) {
+      try {
+        await invoke('open_dashboard_window', { file, title });
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    function renderConnectors(connectors) {
+      const ro = currentStatus && currentStatus.read_only;
+      const mounted = currentStatus && currentStatus.mounted;
+      document.getElementById('connectorsGrid').innerHTML = connectors.map(c => {
+        const inputs = (c.params_hint || []).map(p =>
+          `<input type="text" data-conn="${escapeHtml(c.id)}" data-param="${escapeHtml(p.name)}" placeholder="${escapeHtml(p.placeholder)}" style="width:100%;margin-top:6px;min-width:0;" />`
+        ).join('');
+        const btns = (c.modes || ['run']).map(m => {
+          const disabled = !c.available || !mounted || (ro && c.id !== 'export_cockpit_html');
+          return `<button type="button" class="${m === 'commit' || m === 'full' || m === 'all' ? 'primary' : ''}"
+            ${disabled ? 'disabled' : ''}
+            data-action="run-connector" data-conn-id="${escapeHtml(c.id)}" data-mode="${escapeHtml(m)}">${escapeHtml(String(m).replace(/_/g, ' '))}</button>`;
+        }).join('');
+        return `
+          <div class="card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+            <div>
+              <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+                <strong>${escapeHtml(c.display_name)}</strong>
+                <span class="badge badge-neutral">${escapeHtml(c.category)}</span>
+              </div>
+              <p style="margin-bottom:6px;font-size:13px;">${escapeHtml(c.description)}</p>
+              ${inputs}
+            </div>
+            <div class="row">${btns}</div>
+          </div>`;
+      }).join('');
+    }
+
+    async function createDb() {
+      try {
+        const s = await invoke('db_create', {
+          path: document.getElementById('newDbPath').value,
+          label: document.getElementById('newDbLabel').value || null,
+        });
+        renderDbStatus(s);
+        showToast('Created and mounted SQLite DB.');
+        loadAll();
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    async function openDb() {
+      await quickOpen(
+        document.getElementById('openDbPath').value,
+        document.getElementById('openReadOnly').checked
+      );
+    }
+
+    async function quickOpen(path, ro) {
+      try {
+        const s = await invoke('db_open', { path, readOnly: ro });
+        renderDbStatus(s);
+        showToast('Database mounted.');
+        loadAll();
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    async function detachDb() {
+      try {
+        const s = await invoke('db_detach');
+        renderDbStatus(s);
+        showToast('Database detached cleanly.');
+        loadAll();
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    async function exportDb() {
+      try {
+        const res = await invoke('db_export', {
+          destPath: document.getElementById('exportDbPath').value,
+          sanitize: document.getElementById('exportSanitize').checked,
+        });
+        showToast(`Exported snapshot (${fmtBytes(res.size_bytes)}) to ${res.dest_path}`);
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    async function runConnector(id, mode) {
+      const params = {};
+      document.querySelectorAll('[data-conn]').forEach(inp => {
+        if (inp.dataset.conn === id && inp.value.trim()) {
+          params[inp.dataset.param] = inp.value.trim();
+        }
+      });
+      try {
+        const st = await invoke('run_connector', { connectorId: id, mode, params });
+        renderJobStatus(st);
+        startJobPolling();
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    async function cancelJob() {
+      await invoke('cancel_job');
+      showToast('Cancel signal sent.');
+    }
+
+    function renderJobStatus(st) {
+      const drawer = document.getElementById('jobDrawer');
+      if (!st.job) { drawer.style.display = 'none'; return; }
+      drawer.style.display = 'block';
+      document.getElementById('jobTitle').textContent = `Job: ${st.job.connector_id} (${st.job.mode})`;
+      document.getElementById('jobMeta').textContent =
+        `Status: ${st.job.status.toUpperCase()} · Step ${st.job.step_index}/${st.job.step_total}` +
+        (st.job.error_message ? ` · Error: ${st.job.error_message}` : '');
+      document.getElementById('cancelJobBtn').disabled = st.job.status !== 'running';
+      const logsEl = document.getElementById('jobLogs');
+      logsEl.textContent = (st.logs || []).join('\n');
+      logsEl.scrollTop = logsEl.scrollHeight;
+    }
+
+    async function loadJobStatus() {
+      const st = await invoke('job_status');
+      renderJobStatus(st);
+      if (st.running) startJobPolling();
+    }
+
+    function startJobPolling() {
+      if (jobTimer) clearInterval(jobTimer);
+      jobTimer = setInterval(async () => {
+        const st = await invoke('job_status');
+        renderJobStatus(st);
+        if (!st.running) {
+          clearInterval(jobTimer);
+          jobTimer = null;
+          loadAll();
+        }
+      }, 900);
+    }
+
+    async function loadBatches() {
+      const rows = await invoke('db_batches');
+      document.getElementById('batchesBody').innerHTML = rows.length
+        ? rows.map(b => `
+          <tr>
+            <td><code>${escapeHtml(b.batch_id)}</code></td>
+            <td>${escapeHtml(b.source_label || b.source_type)}</td>
+            <td>${(b.row_count || 0).toLocaleString()}</td>
+            <td><span class="badge ${b.status === 'committed' ? 'badge-ok' : 'badge-warn'}">${escapeHtml(b.status)}</span></td>
+            <td class="small">${escapeHtml(b.started_at || '')}</td>
+            <td>${b.status === 'committed' && !(currentStatus && currentStatus.read_only)
+              ? `<button type="button" class="danger" data-action="rollback-batch" data-batch-id="${escapeHtml(b.batch_id)}">Rollback</button>`
+              : ''}</td>
+          </tr>`).join('')
+        : '<tr><td colspan="6" class="small">No import batches recorded yet.</td></tr>';
+    }
+
+    async function rollbackBatch(batchId) {
+      if (!confirm(`Rollback batch ${batchId}?`)) return;
+      try {
+        const res = await invoke('db_rollback', { batchId });
+        showToast(`Reverted ${res.deleted_time_entries || 0} time entries.`);
+        loadBatches();
+        loadAll();
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    async function saveWorkspace() {
+      try {
+        await invoke('set_workspace_path', { path: document.getElementById('workspacePathInput').value });
+        showToast('Workspace updated.');
+        loadAll();
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    async function loadSecrets() {
+      const data = await invoke('get_secret_status');
+      const s = data.secrets || {};
+      const setBadge = (id, ok) => {
+        const el = document.getElementById(id);
+        el.textContent = ok ? 'Configured' : 'Not set';
+        el.className = ok ? 'badge badge-ok' : 'badge badge-neutral';
+      };
+      setBadge('apiKeyStatus', !!s.CLOCKIFY_API_KEY);
+      setBadge('wsIdStatus', !!s.CLOCKIFY_WORKSPACE_ID);
+    }
+
+    async function saveSecrets() {
+      const ak = document.getElementById('apiKeyInput').value.trim();
+      const ws = document.getElementById('workspaceIdInput').value.trim();
+      if (!ak && !ws) return showToast('Enter a value to save.');
+      try {
+        await invoke('save_secrets', {
+          apiKey: ak || null,
+          workspaceId: ws || null,
+        });
+        document.getElementById('apiKeyInput').value = '';
+        document.getElementById('workspaceIdInput').value = '';
+        loadSecrets();
+        showToast('Saved credentials to macOS Keychain.');
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    loadAll().catch(e => showToast(String(e), true));
+  </script>
+</body>
+</html>

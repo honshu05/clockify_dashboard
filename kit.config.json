@@ -1,0 +1,168 @@
+{
+  "//": "Settings of the shared checks. A command that does not apply stays listed in notApplicable with the reason; it is never deleted.",
+  "app": {
+    "name": "Terranix Clockify Dashboard",
+    "slug": "terranix-clockify-dashboard",
+    "productionBranch": "main"
+  },
+  "paths": {
+    "web": "frontend/src",
+    "python": "backend/app",
+    "tests": [
+      "e2e"
+    ]
+  },
+  "notApplicable": {
+    "verify:icons": "no icon list yet: set icons in kit.config.json when the app has an icon font",
+    "verify:contrast": "colour names not set yet: list the text and background pairs under contrast",
+    "verify:lists": "no web app folder yet",
+    "verify:migrations": "no migrations yet: set migrations when the app has a database",
+    "verify:routes": "no Python API yet: set routes.gates when it has one",
+    "verify:python-imports": "no Python code yet",
+    "verify:python-static": "no Python code with a .venv yet",
+    "verify:image": "the app builds no image: see reference/operations in the kit before adding one",
+    "verify:hosting-headers": "not hosted on Firebase: prove the same headers another way",
+    "verify:cloud-config": "no cloudbuild.yaml: settings are kept another way, write down where"
+  },
+  "patterns": {
+    "//": "homes: files allowed to do what a rule forbids, e.g. {\"direct-fetch\": [\"src/net/request.ts\"]}. off: {\"rule\": \"reason\"}.",
+    "homes": {},
+    "off": {}
+  },
+  "secrets": {
+    "public": {}
+  },
+  "size": {
+    "web": 500,
+    "python": 800
+  },
+  "icons": {
+    "listFile": "frontend/index.html",
+    "listPattern": "icon_names=([^&\"]+)",
+    "usePatterns": [
+      "material-symbols-outlined[^>]*>\\s*([a-z0-9_]+)\\s*<",
+      "\\bicon(?:=|:\\s*)\"([a-z0-9_]+)\""
+    ],
+    "unusedCeiling": 0
+  },
+  "contrast": {
+    "file": "frontend/src/style.css",
+    "pairs": [
+      {
+        "theme": ":root",
+        "text": "--on-surface",
+        "on": "--surface"
+      },
+      {
+        "theme": ":root",
+        "text": "--on-surface-variant",
+        "on": "--surface"
+      },
+      {
+        "theme": ":root",
+        "text": "--on-primary",
+        "on": "--primary"
+      },
+      {
+        "theme": ":root",
+        "text": "--error",
+        "on": "--surface"
+      },
+      {
+        "theme": ".dark",
+        "text": "--on-surface",
+        "on": "--surface"
+      },
+      {
+        "theme": ".dark",
+        "text": "--on-surface-variant",
+        "on": "--surface"
+      },
+      {
+        "theme": ".dark",
+        "text": "--on-primary",
+        "on": "--primary"
+      },
+      {
+        "theme": ".dark",
+        "text": "--error",
+        "on": "--surface"
+      }
+    ]
+  },
+  "image": {
+    "dockerfile": "Dockerfile",
+    "mustIgnore": [
+      ".git",
+      ".env",
+      "**/__pycache__",
+      "backend/.venv",
+      "backend/tests",
+      "backend/scripts",
+      "backend/seeds",
+      "node_modules",
+      "docs",
+      "plans"
+    ]
+  },
+  "cloud": {
+    "buildFile": "cloudbuild.yaml",
+    "requiredEnv": [
+      "ENVIRONMENT",
+      "BACKEND_CORS_ORIGINS"
+    ],
+    "requiredSecrets": [
+      "DATABASE_URL",
+      "SECRET_KEY"
+    ]
+  },
+  "migrations": {
+    "kind": "alembic",
+    "dir": "backend/alembic/versions",
+    "rowSecurity": true
+  },
+  "tenancy": {
+    "column": "tenant_id",
+    "runtimeRole": "app_runtime"
+  },
+  "routes": {
+    "gates": [
+      "Depends\\(\\s*(?:get_current_user|require_\\w+)",
+      "Security\\("
+    ]
+  },
+  "audit": {
+    "npm": [
+      "."
+    ],
+    "python": []
+  },
+  "pythonStatic": {
+    "cwd": "backend",
+    "target": "app"
+  },
+  "env": {
+    "ignore": []
+  },
+  "release": {
+    "script": ""
+  },
+  "network": [],
+  "suites": [],
+  "browser": {
+    "signIn": {
+      "path": "/login",
+      "user": "input[type=email]",
+      "password": "input[type=password]",
+      "submit": "button[type=submit]"
+    },
+    "roles": [],
+    "publicPages": [
+      "/"
+    ],
+    "pages": {},
+    "ignoreConsole": [],
+    "callBudget": 8,
+    "allowRepeat": []
+  }
+}

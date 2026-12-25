@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Terranix Clockify Dashboard",
+  "version": "0.1.0",
+  "identifier": "in.terranix.clockify.dashboard",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Terranix Clockify Dashboard",
+        "width": 1320,
+        "height": 860,
+        "minWidth": 980,
+        "minHeight": 640,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' terranix: ipc: http://ipc.localhost; script-src 'self' 'unsafe-inline' terranix:; style-src 'self' 'unsafe-inline' terranix:; img-src 'self' data: blob: terranix:; font-src 'self' data: terranix:; connect-src 'self' ipc: http://ipc.localhost terranix:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}
