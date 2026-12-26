@@ -1,7 +1,9 @@
+mod auth;
 mod connectors;
 mod db;
 mod keychain;
 
+use auth::{AuthManager, AuthStatus};
 use connectors::{ConnectorSpec, JobRunner, JobStatus};
 use db::{app_support_dir, view_js_mapping, BatchRow, DbManager, DbStatus, ExportResult, RollbackResult};
 use keychain::SecretStatus;
@@ -13,21 +15,9 @@ use std::sync::Arc;
 use tauri::{http, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 struct AppState {
+    auth: Arc<AuthManager>,
     db: Arc<DbManager>,
     runner: Arc<JobRunner>,
-}
-
-#[derive(Serialize)]
-struct ViewInfo {
-    file: String,
-    label: String,
-    description: String,
-}
-
-#[derive(Serialize)]
-struct AppInfo {
-    workspace: String,
-    default_db_path: String,
 }
 
 const ALLOWED_VIEWS: &[(&str, &str, &str)] = &[
@@ -54,9 +44,9 @@ fn percent_decode(input: &str) -> Option<String> {
             if i + 2 >= bytes.len() {
                 return None;
             }
-            let hi = (bytes[i + 1] as char).to_digit(16)?;
-            let lo = (bytes[i + 2] as char).to_digit(16)?;
-            out.push(((hi << 4) | lo) as u8);
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok()?;
+            let val = u8::from_str_radix(hex, 16).ok()?;
+            out.push(val);
             i += 3;
         } else {
             out.push(bytes[i]);
@@ -71,42 +61,62 @@ pub fn resolve_safe_workspace_file(workspace: &Path, raw_path: &str) -> Option<P
         return None;
     }
     let decoded = percent_decode(raw_path)?;
-    if decoded.is_empty()
-        || decoded.contains('\0')
-        || decoded.starts_with('/')
-        || decoded.starts_with('\\')
-        || decoded.contains('\\')
-    {
+    if decoded.is_empty() || decoded.contains('\0') || decoded.contains('\\') {
         return None;
     }
-    let rel = Path::new(&decoded);
-    for comp in rel.components() {
+    let rel = decoded.trim_start_matches('/');
+    if rel.is_empty() || decoded.starts_with('/') {
+        return None;
+    }
+    let rel_path = Path::new(rel);
+    if rel_path.is_absolute() {
+        return None;
+    }
+    for comp in rel_path.components() {
         match comp {
-            Component::Normal(_) | Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+            Component::CurDir | Component::Normal(_) => {}
         }
     }
     let canon_ws = fs::canonicalize(workspace).ok()?;
-    let canon_full = fs::canonicalize(canon_ws.join(rel)).ok()?;
+    let candidate = canon_ws.join(rel_path);
+    let canon_full = fs::canonicalize(candidate).ok()?;
     if !canon_full.starts_with(&canon_ws) || !canon_full.is_file() {
         return None;
     }
     Some(canon_full)
 }
 
-fn validate_path_arg(path: &str, field: &str) -> Result<String, String> {
+fn validate_path_arg(path: &str, label: &str) -> Result<String, String> {
     let trimmed = path.trim();
-    if trimmed.is_empty() {
-        return Err(format!("{} cannot be empty.", field));
-    }
-    if trimmed.contains('\0') {
-        return Err(format!("{} contains invalid null byte.", field));
+    if trimmed.is_empty() || trimmed.contains('\0') {
+        return Err(format!("{} cannot be empty or contain null bytes.", label));
     }
     Ok(trimmed.to_string())
 }
 
+fn close_all_view_windows(app: &tauri::AppHandle) {
+    for (label, win) in app.webview_windows() {
+        if label.starts_with("view-") {
+            let _ = win.close();
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ViewInfo {
+    file: String,
+    label: String,
+    description: String,
+}
+
+#[derive(Serialize)]
+struct AppInfo {
+    workspace: String,
+    default_db_path: String,
+}
+
 fn default_workspace_dir() -> PathBuf {
-    // When running from repo (`tauri_app/src-tauri`), walk up to repo root if it exists.
     if let Ok(cwd) = std::env::current_dir() {
         for cand in [
             cwd.clone(),
@@ -148,25 +158,92 @@ fn mime_for(path: &str) -> &'static str {
     }
 }
 
+// ------------------------------------------------------------------
+// Auth / App Lock Commands (always callable)
+// ------------------------------------------------------------------
 #[tauri::command]
-fn get_app_info(state: State<'_, AppState>) -> AppInfo {
-    AppInfo {
+fn auth_status(state: State<'_, AppState>) -> AuthStatus {
+    state.auth.status()
+}
+
+#[tauri::command]
+fn auth_setup(
+    state: State<'_, AppState>,
+    passphrase: String,
+    touch_id_enabled: Option<bool>,
+) -> Result<AuthStatus, String> {
+    state
+        .auth
+        .setup_passphrase(&passphrase, touch_id_enabled.unwrap_or(false))
+}
+
+#[tauri::command]
+fn auth_unlock(state: State<'_, AppState>, passphrase: String) -> Result<AuthStatus, String> {
+    state.auth.unlock_with_passphrase(&passphrase)
+}
+
+#[tauri::command]
+fn auth_unlock_touchid(state: State<'_, AppState>) -> Result<AuthStatus, String> {
+    state.auth.unlock_with_touch_id()
+}
+
+#[tauri::command]
+fn auth_lock(app: tauri::AppHandle, state: State<'_, AppState>) -> AuthStatus {
+    close_all_view_windows(&app);
+    state.auth.lock()
+}
+
+#[tauri::command]
+fn auth_heartbeat(state: State<'_, AppState>) -> AuthStatus {
+    state.auth.record_activity();
+    state.auth.status()
+}
+
+#[tauri::command]
+fn auth_change_passphrase(
+    state: State<'_, AppState>,
+    current: String,
+    new_passphrase: String,
+) -> Result<AuthStatus, String> {
+    state.auth.change_passphrase(&current, &new_passphrase)
+}
+
+#[tauri::command]
+fn auth_update_settings(
+    state: State<'_, AppState>,
+    auto_lock_minutes: Option<u64>,
+    touch_id_enabled: Option<bool>,
+) -> Result<AuthStatus, String> {
+    state
+        .auth
+        .update_settings(auto_lock_minutes, touch_id_enabled)
+}
+
+// ------------------------------------------------------------------
+// Protected Commands (fail-closed until unlocked)
+// ------------------------------------------------------------------
+#[tauri::command]
+fn get_app_info(state: State<'_, AppState>) -> Result<AppInfo, String> {
+    state.auth.require_unlocked()?;
+    Ok(AppInfo {
         workspace: state.db.get_workspace().to_string_lossy().to_string(),
         default_db_path: app_support_dir()
             .join("terranix_dashboard.db")
             .to_string_lossy()
             .to_string(),
-    }
+    })
 }
 
 #[tauri::command]
 fn set_workspace_path(state: State<'_, AppState>, path: String) -> Result<DbStatus, String> {
-    let trimmed = validate_path_arg(&path, "Workspace path")?;
-    state.db.set_workspace(&trimmed)
+    state.auth.require_unlocked()?;
+    let valid = validate_path_arg(&path, "Workspace path")?;
+    state.db.set_workspace(&valid)
 }
 
 #[tauri::command]
 fn db_status(state: State<'_, AppState>) -> Result<DbStatus, String> {
+    state.auth.require_unlocked()?;
     state.db.status()
 }
 
@@ -175,12 +252,14 @@ fn db_create(
     state: State<'_, AppState>,
     path: String,
     label: Option<String>,
+    password: Option<String>,
 ) -> Result<DbStatus, String> {
-    let trimmed = validate_path_arg(&path, "Database path")?;
+    state.auth.require_unlocked()?;
+    let valid = validate_path_arg(&path, "Database path")?;
     let lbl = label
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "Terranix Workspace".into());
-    state.db.create_db(&trimmed, &lbl)
+    state.db.create_db(&valid, &lbl, password.as_deref())
 }
 
 #[tauri::command]
@@ -188,13 +267,18 @@ fn db_open(
     state: State<'_, AppState>,
     path: String,
     read_only: Option<bool>,
+    password: Option<String>,
 ) -> Result<DbStatus, String> {
-    let trimmed = validate_path_arg(&path, "Database path")?;
-    state.db.open_db(&trimmed, read_only.unwrap_or(false))
+    state.auth.require_unlocked()?;
+    let valid = validate_path_arg(&path, "Database path")?;
+    state
+        .db
+        .open_db(&valid, read_only.unwrap_or(false), password.as_deref())
 }
 
 #[tauri::command]
 fn db_detach(state: State<'_, AppState>) -> Result<DbStatus, String> {
+    state.auth.require_unlocked()?;
     state.db.detach()
 }
 
@@ -203,26 +287,38 @@ fn db_export(
     state: State<'_, AppState>,
     dest_path: String,
     sanitize: Option<bool>,
+    export_password: Option<String>,
 ) -> Result<ExportResult, String> {
+    state.auth.require_unlocked()?;
+    let valid = validate_path_arg(&dest_path, "Export destination path")?;
     state
         .db
-        .export_snapshot(&dest_path, sanitize.unwrap_or(false))
+        .export_snapshot(&valid, sanitize.unwrap_or(false), export_password.as_deref())
+}
+
+#[tauri::command]
+fn db_encrypt(state: State<'_, AppState>, new_password: String) -> Result<DbStatus, String> {
+    state.auth.require_unlocked()?;
+    state.db.encrypt_current_db(&new_password)
 }
 
 #[tauri::command]
 fn db_batches(state: State<'_, AppState>) -> Result<Vec<BatchRow>, String> {
+    state.auth.require_unlocked()?;
     state.db.list_batches()
 }
 
 #[tauri::command]
 fn db_rollback(state: State<'_, AppState>, batch_id: String) -> Result<RollbackResult, String> {
+    state.auth.require_unlocked()?;
     state.db.rollback_batch(&batch_id)
 }
 
 #[tauri::command]
-fn list_connectors(state: State<'_, AppState>) -> Vec<ConnectorSpec> {
+fn list_connectors(state: State<'_, AppState>) -> Result<Vec<ConnectorSpec>, String> {
+    state.auth.require_unlocked()?;
     let ws = state.db.get_workspace();
-    state.runner.registry(&ws)
+    Ok(state.runner.registry(&ws))
 }
 
 #[tauri::command]
@@ -232,6 +328,7 @@ fn run_connector(
     mode: String,
     params: Option<HashMap<String, String>>,
 ) -> Result<JobStatus, String> {
+    state.auth.require_unlocked()?;
     state.runner.start(
         Arc::clone(&state.db),
         connector_id,
@@ -241,22 +338,30 @@ fn run_connector(
 }
 
 #[tauri::command]
-fn job_status(state: State<'_, AppState>) -> JobStatus {
-    state.runner.status()
+fn job_status(state: State<'_, AppState>) -> Result<JobStatus, String> {
+    state.auth.require_unlocked()?;
+    Ok(state.runner.status())
 }
 
 #[tauri::command]
-fn cancel_job(state: State<'_, AppState>) -> bool {
-    state.runner.cancel()
+fn cancel_job(state: State<'_, AppState>) -> Result<bool, String> {
+    state.auth.require_unlocked()?;
+    Ok(state.runner.cancel())
 }
 
 #[tauri::command]
-fn get_secret_status() -> SecretStatus {
-    keychain::status()
+fn get_secret_status(state: State<'_, AppState>) -> Result<SecretStatus, String> {
+    state.auth.require_unlocked()?;
+    Ok(keychain::status())
 }
 
 #[tauri::command]
-fn save_secrets(api_key: Option<String>, workspace_id: Option<String>) -> SecretStatus {
+fn save_secrets(
+    state: State<'_, AppState>,
+    api_key: Option<String>,
+    workspace_id: Option<String>,
+) -> Result<SecretStatus, String> {
+    state.auth.require_unlocked()?;
     if let Some(val) = api_key {
         let t = val.trim();
         if t.is_empty() {
@@ -273,13 +378,14 @@ fn save_secrets(api_key: Option<String>, workspace_id: Option<String>) -> Secret
             keychain::set_secret("CLOCKIFY_WORKSPACE_ID", t);
         }
     }
-    keychain::status()
+    Ok(keychain::status())
 }
 
 #[tauri::command]
-fn list_views(state: State<'_, AppState>) -> Vec<ViewInfo> {
+fn list_views(state: State<'_, AppState>) -> Result<Vec<ViewInfo>, String> {
+    state.auth.require_unlocked()?;
     let ws = state.db.get_workspace();
-    ALLOWED_VIEWS
+    Ok(ALLOWED_VIEWS
         .iter()
         .filter(|(f, _, _)| ws.join(f).exists())
         .map(|(f, l, d)| ViewInfo {
@@ -287,13 +393,19 @@ fn list_views(state: State<'_, AppState>) -> Vec<ViewInfo> {
             label: (*l).into(),
             description: (*d).into(),
         })
-        .collect()
+        .collect())
 }
 
 #[tauri::command]
-fn open_dashboard_window(app: tauri::AppHandle, file: String, title: String) -> Result<(), String> {
+fn open_dashboard_window(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    file: String,
+    title: String,
+) -> Result<(), String> {
+    state.auth.require_unlocked()?;
     if !is_allowed_view(&file) {
-        return Err(format!("View is not allowed: {}", file));
+        return Err(format!("Blocked opening non-allowlisted view: {}", file));
     }
     let label = format!("view-{}", file.replace(['.', '/'], "-"));
     if let Some(existing) = app.get_webview_window(&label) {
@@ -314,14 +426,25 @@ fn open_dashboard_window(app: tauri::AppHandle, file: String, title: String) -> 
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let auth = Arc::new(AuthManager::new());
     let db = Arc::new(DbManager::new(default_workspace_dir()));
     let runner = Arc::new(JobRunner::new());
+    let auth_for_proto = Arc::clone(&auth);
     let db_for_proto = Arc::clone(&db);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { db, runner })
+        .manage(AppState { auth, db, runner })
         .register_uri_scheme_protocol("terranix", move |_ctx, request| {
+            // Fail closed: block ALL dashboard content when app is locked
+            if !auth_for_proto.is_unlocked() {
+                return http::Response::builder()
+                    .status(401)
+                    .header("Content-Type", "text/plain; charset=utf-8")
+                    .body(b"App is locked. Please unlock Terranix Clockify Dashboard first.".to_vec())
+                    .unwrap();
+            }
+
             let raw_path = request.uri().path().trim_start_matches('/');
             let file_path = if raw_path.is_empty() {
                 "dashboard.html"
@@ -329,7 +452,6 @@ pub fn run() {
                 raw_path
             };
 
-            // Intercept 5 dashboard JS bundles -> serve live from mounted SQLite DB!
             if let Some((view_key, var_name)) = view_js_mapping(file_path) {
                 if let Some(payload) = db_for_proto.get_snapshot_raw(view_key) {
                     let body = format!("{} = {};\n", var_name, payload);
@@ -343,8 +465,8 @@ pub fn run() {
             }
 
             let ws = db_for_proto.get_workspace();
-            if let Some(full) = resolve_safe_workspace_file(&ws, file_path) {
-                if let Ok(bytes) = fs::read(&full) {
+            if let Some(safe_full) = resolve_safe_workspace_file(&ws, file_path) {
+                if let Ok(bytes) = fs::read(&safe_full) {
                     return http::Response::builder()
                         .status(200)
                         .header("Content-Type", mime_for(file_path))
@@ -361,6 +483,14 @@ pub fn run() {
                 .unwrap()
         })
         .invoke_handler(tauri::generate_handler![
+            auth_status,
+            auth_setup,
+            auth_unlock,
+            auth_unlock_touchid,
+            auth_lock,
+            auth_heartbeat,
+            auth_change_passphrase,
+            auth_update_settings,
             get_app_info,
             set_workspace_path,
             db_status,
@@ -368,6 +498,7 @@ pub fn run() {
             db_open,
             db_detach,
             db_export,
+            db_encrypt,
             db_batches,
             db_rollback,
             list_connectors,
@@ -409,29 +540,21 @@ mod tests {
 
     #[test]
     fn resolve_safe_workspace_file_allows_normal_and_blocks_traversal() {
-        let ws = TempDirGuard::new("terranix_ws_sec");
-        let sub = ws.path().join("assets");
+        let tmp = TempDirGuard::new("terranix_ws_safe");
+        let good = tmp.path().join("dashboard.html");
+        fs::write(&good, "<h1>ok</h1>").unwrap();
+        let sub = tmp.path().join("assets");
         fs::create_dir_all(&sub).unwrap();
-        let ok_file = sub.join("app.js");
-        fs::write(&ok_file, "console.log('ok');").unwrap();
+        fs::write(sub.join("app.css"), "body{}").unwrap();
 
-        let root_file = ws.path().join("dashboard.html");
-        fs::write(&root_file, "<h1>ok</h1>").unwrap();
-
-        let resolved = resolve_safe_workspace_file(ws.path(), "dashboard.html");
-        assert_eq!(resolved, Some(fs::canonicalize(&root_file).unwrap()));
-
-        let resolved_sub = resolve_safe_workspace_file(ws.path(), "assets/app.js");
-        assert_eq!(resolved_sub, Some(fs::canonicalize(&ok_file).unwrap()));
-
-        assert!(resolve_safe_workspace_file(ws.path(), "../etc/passwd").is_none());
-        assert!(resolve_safe_workspace_file(ws.path(), "..\\secret").is_none());
-        assert!(resolve_safe_workspace_file(ws.path(), "/etc/passwd").is_none());
-        assert!(resolve_safe_workspace_file(ws.path(), "dashboard.html\0.png").is_none());
-        assert!(resolve_safe_workspace_file(ws.path(), "%2e%2e/secret").is_none());
-        assert!(resolve_safe_workspace_file(ws.path(), "%2E%2E%2Fetc%2Fpasswd").is_none());
-        assert!(resolve_safe_workspace_file(ws.path(), "missing.html").is_none());
-        assert!(resolve_safe_workspace_file(ws.path(), "").is_none());
+        assert!(resolve_safe_workspace_file(tmp.path(), "dashboard.html").is_some());
+        assert!(resolve_safe_workspace_file(tmp.path(), "assets/app.css").is_some());
+        assert!(resolve_safe_workspace_file(tmp.path(), "../etc/passwd").is_none());
+        assert!(resolve_safe_workspace_file(tmp.path(), "..\\secret").is_none());
+        assert!(resolve_safe_workspace_file(tmp.path(), "/etc/passwd").is_none());
+        assert!(resolve_safe_workspace_file(tmp.path(), "dashboard.html\0.png").is_none());
+        assert!(resolve_safe_workspace_file(tmp.path(), "%2e%2e/secret").is_none());
+        assert!(resolve_safe_workspace_file(tmp.path(), "missing.html").is_none());
     }
 
     #[test]

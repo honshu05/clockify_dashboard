@@ -244,6 +244,7 @@ pub struct DbStatus {
     pub db_name: String,
     pub size_bytes: u64,
     pub read_only: bool,
+    pub encrypted: bool,
     pub warnings: Vec<String>,
     pub meta: HashMap<String, String>,
     pub counts: HashMap<String, i64>,
@@ -259,6 +260,7 @@ pub struct ExportResult {
     pub dest_path: String,
     pub size_bytes: u64,
     pub sanitized: bool,
+    pub encrypted: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -285,8 +287,18 @@ struct InnerDb {
     conn: Option<Connection>,
     db_path: Option<PathBuf>,
     read_only: bool,
+    encrypted: bool,
     warnings: Vec<String>,
     workspace_path: PathBuf,
+}
+
+fn sql_quote_literal(val: &str) -> String {
+    format!("'{}'", val.replace('\'', "''"))
+}
+
+fn apply_sqlcipher_key(conn: &Connection, password: &str) -> Result<(), String> {
+    conn.execute_batch(&format!("PRAGMA key = {};", sql_quote_literal(password)))
+        .map_err(|e| format!("Failed to apply encryption key: {}", e))
 }
 
 pub struct DbManager {
@@ -309,16 +321,17 @@ impl DbManager {
                 conn: None,
                 db_path: None,
                 read_only: false,
+                encrypted: false,
                 warnings: Vec::new(),
                 workspace_path,
             }),
             state_file,
         };
 
-        // Auto-mount last used DB if present
+        // Auto-mount last used DB if present (plain SQLite auto-mounts; encrypted DB asks for password)
         if let Some(last) = persisted.last_db_path {
             if Path::new(&last).exists() {
-                let _ = manager.open_db(&last, false);
+                let _ = manager.open_db(&last, false, None);
             }
         }
 
@@ -332,6 +345,7 @@ impl DbManager {
                 conn: None,
                 db_path: None,
                 read_only: false,
+                encrypted: false,
                 warnings: Vec::new(),
                 workspace_path: default_workspace,
             }),
@@ -460,10 +474,16 @@ impl DbManager {
         }
         inner.db_path = None;
         inner.read_only = false;
+        inner.encrypted = false;
         inner.warnings.clear();
     }
 
-    pub fn create_db(&self, dest_path: &str, workspace_label: &str) -> Result<DbStatus, String> {
+    pub fn create_db(
+        &self,
+        dest_path: &str,
+        workspace_label: &str,
+        password: Option<&str>,
+    ) -> Result<DbStatus, String> {
         let trimmed = dest_path.trim();
         if trimmed.is_empty() || trimmed.contains('\0') {
             return Err("Database path cannot be empty or contain null bytes.".to_string());
@@ -478,6 +498,10 @@ impl DbManager {
             }
         }
         let conn = Connection::open(&path).map_err(|e| e.to_string())?;
+        let key_opt = password.map(|s| s.trim()).filter(|s| !s.is_empty());
+        if let Some(pw) = key_opt {
+            apply_sqlcipher_key(&conn, pw)?;
+        }
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")
             .map_err(|e| e.to_string())?;
         Self::init_schema(&conn, workspace_label)?;
@@ -497,13 +521,19 @@ impl DbManager {
             inner.conn = Some(conn);
             inner.db_path = Some(canon.clone());
             inner.read_only = false;
+            inner.encrypted = key_opt.is_some();
             inner.warnings = warnings;
         }
         self.remember_db(&canon, workspace_label, false);
         self.status()
     }
 
-    pub fn open_db(&self, db_path: &str, read_only: bool) -> Result<DbStatus, String> {
+    pub fn open_db(
+        &self,
+        db_path: &str,
+        read_only: bool,
+        password: Option<&str>,
+    ) -> Result<DbStatus, String> {
         let trimmed = db_path.trim();
         if trimmed.is_empty() || trimmed.contains('\0') {
             return Err("Database path cannot be empty or contain null bytes.".to_string());
@@ -531,24 +561,35 @@ impl DbManager {
             }
         }
 
+        let key_opt = password.map(|s| s.trim()).filter(|s| !s.is_empty());
         let open_conn = |ro: bool| -> Result<Connection, String> {
             let flags = if ro {
                 OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX
             } else {
                 OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX
             };
-            Connection::open_with_flags(&canon, flags).map_err(|e| e.to_string())
+            let c = Connection::open_with_flags(&canon, flags).map_err(|e| e.to_string())?;
+            if let Some(pw) = key_opt {
+                apply_sqlcipher_key(&c, pw)?;
+            }
+            Ok(c)
         };
 
         let mut conn = open_conn(effective_ro)?;
-        let has_meta: bool = conn
-            .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_meta'",
-                [],
-                |row| row.get::<_, i64>(0),
-            )
-            .map_err(|e| e.to_string())?
-            > 0;
+        let has_meta: bool = match conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_meta'",
+            [],
+            |row| row.get::<_, i64>(0),
+        ) {
+            Ok(c) => c > 0,
+            Err(e) => {
+                let msg = e.to_string().to_lowercase();
+                if msg.contains("file is not a database") || msg.contains("encrypted") || msg.contains("not a database") {
+                    return Err("Database is encrypted or password is incorrect.".to_string());
+                }
+                return Err(e.to_string());
+            }
+        };
         if !has_meta {
             return Err(
                 "Selected SQLite file is missing `schema_meta` and is not a compatible dashboard database."
@@ -604,6 +645,7 @@ impl DbManager {
             inner.conn = Some(conn);
             inner.db_path = Some(canon.clone());
             inner.read_only = effective_ro;
+            inner.encrypted = key_opt.is_some();
             inner.warnings = warnings;
         }
         self.remember_db(&canon, &label, effective_ro);
@@ -618,7 +660,12 @@ impl DbManager {
         self.status()
     }
 
-    pub fn export_snapshot(&self, dest_path: &str, sanitize: bool) -> Result<ExportResult, String> {
+    pub fn export_snapshot(
+        &self,
+        dest_path: &str,
+        sanitize: bool,
+        export_password: Option<&str>,
+    ) -> Result<ExportResult, String> {
         let mut dest = PathBuf::from(dest_path.trim());
         if dest.extension().is_none() {
             dest.set_extension("db");
@@ -626,6 +673,7 @@ impl DbManager {
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
+        let key_opt = export_password.map(|s| s.trim()).filter(|s| !s.is_empty());
 
         let inner = self.inner.lock().map_err(|e| e.to_string())?;
         let src = inner
@@ -640,31 +688,71 @@ impl DbManager {
             }
         }
 
-        let mut dst_conn = Connection::open(&dest).map_err(|e| e.to_string())?;
-        {
-            let backup = Backup::new(src, &mut dst_conn).map_err(|e| e.to_string())?;
-            backup
-                .run_to_completion(100, Duration::from_millis(5), None)
-                .map_err(|e| e.to_string())?;
-        }
-        if sanitize {
+        if let Some(pw) = key_opt {
+            let _ = fs::remove_file(&dest);
+            // Pre-create empty file so ATTACH works even when `src` was opened without SQLITE_OPEN_CREATE
+            fs::OpenOptions::new()
+                .create(true)
+                .truncate(true)
+                .write(true)
+                .open(&dest)
+                .map_err(|e| format!("Failed to create export DB file: {}", e))?;
+            let attach_sql = format!(
+                "ATTACH DATABASE {} AS export_db KEY {};",
+                sql_quote_literal(&dest.to_string_lossy()),
+                sql_quote_literal(pw)
+            );
+            src.execute_batch(&attach_sql)
+                .map_err(|e| format!("Failed to attach encrypted export DB: {}", e))?;
+            let export_res = src.execute_batch("SELECT sqlcipher_export('export_db');");
+            let _ = src.execute_batch("DETACH DATABASE export_db;");
+            export_res.map_err(|e| format!("Failed to export encrypted snapshot: {}", e))?;
+
+            let dst_conn = Connection::open(&dest).map_err(|e| e.to_string())?;
+            apply_sqlcipher_key(&dst_conn, pw)?;
+            if sanitize {
+                dst_conn
+                    .execute_batch(
+                        "UPDATE time_entries SET billable_rate = 0, billable_amount = 0, email = '';
+                         DELETE FROM rate_history;
+                         DELETE FROM connector_runs;
+                         INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('sanitized', 'true');",
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
             dst_conn
-                .execute_batch(
-                    "UPDATE time_entries SET billable_rate = 0, billable_amount = 0, email = '';
-                     DELETE FROM rate_history;
-                     DELETE FROM connector_runs;
-                     INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('sanitized', 'true');",
+                .execute(
+                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('exported_at', ?1)",
+                    [utc_now_iso()],
                 )
                 .map_err(|e| e.to_string())?;
+            let _ = dst_conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        } else {
+            let mut dst_conn = Connection::open(&dest).map_err(|e| e.to_string())?;
+            {
+                let backup = Backup::new(src, &mut dst_conn).map_err(|e| e.to_string())?;
+                backup
+                    .run_to_completion(100, Duration::from_millis(5), None)
+                    .map_err(|e| e.to_string())?;
+            }
+            if sanitize {
+                dst_conn
+                    .execute_batch(
+                        "UPDATE time_entries SET billable_rate = 0, billable_amount = 0, email = '';
+                         DELETE FROM rate_history;
+                         DELETE FROM connector_runs;
+                         INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('sanitized', 'true');",
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+            dst_conn
+                .execute(
+                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('exported_at', ?1)",
+                    [utc_now_iso()],
+                )
+                .map_err(|e| e.to_string())?;
+            let _ = dst_conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
         }
-        dst_conn
-            .execute(
-                "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('exported_at', ?1)",
-                [utc_now_iso()],
-            )
-            .map_err(|e| e.to_string())?;
-        let _ = dst_conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-        drop(dst_conn);
 
         let size_bytes = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
         Ok(ExportResult {
@@ -672,7 +760,40 @@ impl DbManager {
             dest_path: dest.to_string_lossy().to_string(),
             size_bytes,
             sanitized: sanitize,
+            encrypted: key_opt.is_some(),
         })
+    }
+
+    pub fn encrypt_current_db(&self, new_password: &str) -> Result<DbStatus, String> {
+        let pw = new_password.trim();
+        if pw.chars().count() < 8 {
+            return Err("Database password must be at least 8 characters long.".to_string());
+        }
+        let (src_path, temp_path) = {
+            let inner = self.inner.lock().map_err(|e| e.to_string())?;
+            if inner.read_only {
+                return Err("Cannot encrypt a database mounted Read-Only.".to_string());
+            }
+            let src_path = inner
+                .db_path
+                .clone()
+                .ok_or_else(|| "No database is currently mounted.".to_string())?;
+            let temp_path = src_path.with_extension("db.enc_tmp");
+            if inner.encrypted {
+                let conn = inner.conn.as_ref().unwrap();
+                conn.execute_batch(&format!("PRAGMA rekey = {};", sql_quote_literal(pw)))
+                    .map_err(|e| format!("Failed to rekey database: {}", e))?;
+                return self.status();
+            }
+            (src_path, temp_path)
+        };
+
+        self.export_snapshot(&temp_path.to_string_lossy(), false, Some(pw))?;
+        self.detach()?;
+        let _ = fs::remove_file(src_path.with_extension("db-wal"));
+        let _ = fs::remove_file(src_path.with_extension("db-shm"));
+        fs::rename(&temp_path, &src_path).map_err(|e| e.to_string())?;
+        self.open_db(&src_path.to_string_lossy(), false, Some(pw))
     }
 
     fn read_meta_conn(conn: &Connection) -> HashMap<String, String> {
@@ -710,6 +831,7 @@ impl DbManager {
                 db_name: String::new(),
                 size_bytes: 0,
                 read_only: false,
+                encrypted: false,
                 warnings: Vec::new(),
                 meta: HashMap::new(),
                 counts: HashMap::new(),
@@ -759,6 +881,7 @@ impl DbManager {
             db_name,
             size_bytes,
             read_only: inner.read_only,
+            encrypted: inner.encrypted,
             warnings: inner.warnings.clone(),
             meta,
             counts,
@@ -912,9 +1035,10 @@ mod tests {
         let tmp = TempDirGuard::new("terranix_db_sanitize");
         let mgr = make_manager(&tmp);
         let db_file = tmp.path().join("main.db");
-        let st = mgr.create_db(&db_file.to_string_lossy(), "Studio Test").unwrap();
+        let st = mgr.create_db(&db_file.to_string_lossy(), "Studio Test", None).unwrap();
         assert!(st.mounted);
         assert!(!st.read_only);
+        assert!(!st.encrypted);
 
         {
             let inner = mgr.inner.lock().unwrap();
@@ -941,11 +1065,12 @@ mod tests {
         mgr.record_connector_run("run_1", "workspace_seed", "full", "success", "2026-01-01T00:00:00Z", None, "{}", "ok", "");
 
         let exported = tmp.path().join("sanitized.db");
-        let res = mgr.export_snapshot(&exported.to_string_lossy(), true).unwrap();
+        let res = mgr.export_snapshot(&exported.to_string_lossy(), true, None).unwrap();
         assert!(res.sanitized);
+        assert!(!res.encrypted);
         assert!(res.size_bytes > 0);
 
-        let st_ro = mgr.open_db(&exported.to_string_lossy(), true).unwrap();
+        let st_ro = mgr.open_db(&exported.to_string_lossy(), true, None).unwrap();
         assert!(st_ro.mounted);
         assert!(st_ro.read_only);
         assert_eq!(st_ro.meta.get("sanitized").map(String::as_str), Some("true"));
@@ -974,8 +1099,8 @@ mod tests {
         let tmp = TempDirGuard::new("terranix_db_ro");
         let mgr = make_manager(&tmp);
         let db_file = tmp.path().join("ro.db");
-        mgr.create_db(&db_file.to_string_lossy(), "RO Test").unwrap();
-        mgr.open_db(&db_file.to_string_lossy(), true).unwrap();
+        mgr.create_db(&db_file.to_string_lossy(), "RO Test", None).unwrap();
+        mgr.open_db(&db_file.to_string_lossy(), true, None).unwrap();
 
         assert!(mgr.rollback_batch("batch_1").is_err());
 
@@ -995,7 +1120,7 @@ mod tests {
         drop(conn);
 
         let mgr = make_manager(&tmp);
-        let err = mgr.open_db(&foreign.to_string_lossy(), false).unwrap_err();
+        let err = mgr.open_db(&foreign.to_string_lossy(), false, None).unwrap_err();
         assert!(err.contains("schema_meta"));
     }
 
@@ -1004,7 +1129,7 @@ mod tests {
         let tmp = TempDirGuard::new("terranix_db_newer");
         let mgr = make_manager(&tmp);
         let db_file = tmp.path().join("newer.db");
-        mgr.create_db(&db_file.to_string_lossy(), "Future").unwrap();
+        mgr.create_db(&db_file.to_string_lossy(), "Future", None).unwrap();
         {
             let inner = mgr.inner.lock().unwrap();
             let conn = inner.conn.as_ref().unwrap();
@@ -1016,7 +1141,7 @@ mod tests {
         }
         mgr.detach().unwrap();
 
-        let st = mgr.open_db(&db_file.to_string_lossy(), false).unwrap();
+        let st = mgr.open_db(&db_file.to_string_lossy(), false, None).unwrap();
         assert!(st.read_only);
         assert!(st.warnings.iter().any(|w| w.contains("newer")));
     }
@@ -1032,7 +1157,7 @@ mod tests {
         conn.execute("INSERT INTO schema_meta (key, value) VALUES ('workspace_label', 'Legacy')", []).unwrap();
         drop(conn);
 
-        let st = mgr.open_db(&db_file.to_string_lossy(), false).unwrap();
+        let st = mgr.open_db(&db_file.to_string_lossy(), false, None).unwrap();
         assert!(!st.read_only);
         assert!(st.warnings.iter().any(|w| w.contains("Upgraded")));
         assert!(st.counts.contains_key("time_entries"));
@@ -1043,9 +1168,9 @@ mod tests {
         let tmp = TempDirGuard::new("terranix_db_self_export");
         let mgr = make_manager(&tmp);
         let db_file = tmp.path().join("self.db");
-        mgr.create_db(&db_file.to_string_lossy(), "Self").unwrap();
+        mgr.create_db(&db_file.to_string_lossy(), "Self", None).unwrap();
 
-        let err = mgr.export_snapshot(&db_file.to_string_lossy(), false).unwrap_err();
+        let err = mgr.export_snapshot(&db_file.to_string_lossy(), false, None).unwrap_err();
         assert!(err.contains("differ"));
     }
 
@@ -1054,7 +1179,7 @@ mod tests {
         let tmp = TempDirGuard::new("terranix_db_rollback");
         let mgr = make_manager(&tmp);
         let db_file = tmp.path().join("rb.db");
-        mgr.create_db(&db_file.to_string_lossy(), "Rollback").unwrap();
+        mgr.create_db(&db_file.to_string_lossy(), "Rollback", None).unwrap();
 
         {
             let inner = mgr.inner.lock().unwrap();
@@ -1106,16 +1231,71 @@ mod tests {
         let odd_file = tmp.path().join("Studio 'A' café 📊.db");
         let odd_label = "Studio \"Quote\" — naïve 🚀";
 
-        let st = mgr.create_db(&odd_file.to_string_lossy(), odd_label).unwrap();
+        let st = mgr.create_db(&odd_file.to_string_lossy(), odd_label, None).unwrap();
         assert!(st.mounted);
         assert_eq!(st.meta.get("workspace_label").map(String::as_str), Some(odd_label));
 
-        assert!(mgr.create_db("", "x").is_err());
-        assert!(mgr.create_db("   ", "x").is_err());
-        assert!(mgr.open_db("", false).is_err());
-        assert!(mgr.open_db(&tmp.path().join("missing.db").to_string_lossy(), false).is_err());
+        assert!(mgr.create_db("", "x", None).is_err());
+        assert!(mgr.create_db("   ", "x", None).is_err());
+        assert!(mgr.open_db("", false, None).is_err());
+        assert!(mgr.open_db(&tmp.path().join("missing.db").to_string_lossy(), false, None).is_err());
         assert!(mgr.set_workspace("").is_err());
         assert!(mgr.set_workspace(&tmp.path().join("missing_dir").to_string_lossy()).is_err());
+    }
+
+    #[test]
+    fn sqlcipher_encrypted_create_open_and_reject_wrong_key() {
+        let tmp = TempDirGuard::new("terranix_sqlcipher");
+        let mgr = make_manager(&tmp);
+        let enc_file = tmp.path().join("secret.db");
+        let st = mgr.create_db(&enc_file.to_string_lossy(), "Secret Studio", Some("MasterKey!2026")).unwrap();
+        assert!(st.encrypted);
+        mgr.detach().unwrap();
+
+        // Raw file must NOT be readable without key or with wrong key
+        assert!(mgr.open_db(&enc_file.to_string_lossy(), false, None).is_err());
+        assert!(mgr.open_db(&enc_file.to_string_lossy(), false, Some("WrongKey!999")).is_err());
+
+        // Correct key mounts cleanly
+        let ok = mgr.open_db(&enc_file.to_string_lossy(), false, Some("MasterKey!2026")).unwrap();
+        assert!(ok.encrypted);
+        assert_eq!(ok.meta.get("workspace_label").map(String::as_str), Some("Secret Studio"));
+    }
+
+    #[test]
+    fn encrypt_plain_db_and_export_with_separate_password() {
+        let tmp = TempDirGuard::new("terranix_sqlcipher_export");
+        let mgr = make_manager(&tmp);
+        let plain_file = tmp.path().join("plain.db");
+        mgr.create_db(&plain_file.to_string_lossy(), "Upgrade Me", None).unwrap();
+        {
+            let inner = mgr.inner.lock().unwrap();
+            let conn = inner.conn.as_ref().unwrap();
+            conn.execute(
+                "INSERT INTO time_entries (project, user, email, billable_rate, billable_amount)
+                 VALUES ('SecretProj', 'Alice', 'alice@example.com', 500.0, 1000.0)",
+                [],
+            )
+            .unwrap();
+        }
+
+        // Convert plain -> encrypted in-place
+        let enc_st = mgr.encrypt_current_db("OwnerMaster!2026").unwrap();
+        assert!(enc_st.encrypted);
+
+        // Export sanitized snapshot with a DIFFERENT colleague sharing password
+        let shared = tmp.path().join("colleague.db");
+        let exp = mgr.export_snapshot(&shared.to_string_lossy(), true, Some("ShareTemp!888")).unwrap();
+        assert!(exp.encrypted);
+        assert!(exp.sanitized);
+
+        // Colleague file opens ONLY with sharing password, NOT master or empty
+        assert!(mgr.open_db(&shared.to_string_lossy(), true, None).is_err());
+        assert!(mgr.open_db(&shared.to_string_lossy(), true, Some("OwnerMaster!2026")).is_err());
+        let col_st = mgr.open_db(&shared.to_string_lossy(), true, Some("ShareTemp!888")).unwrap();
+        assert!(col_st.encrypted);
+        assert!(col_st.read_only);
+        assert_eq!(col_st.meta.get("sanitized").map(String::as_str), Some("true"));
     }
 
     #[test]

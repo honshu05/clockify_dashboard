@@ -181,16 +181,71 @@
     .view-card h3 { margin: 0; font-size: 15px; }
     .view-card p { margin: 0; font-size: 13px; color: var(--muted); }
     .small { font-size: 12px; color: var(--muted); }
+    .lock-overlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 20px;
+    }
+    .lock-overlay.visible { display: flex; }
+    .lock-card {
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 28px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+    .lock-card h1 { margin: 0 0 6px; font-size: 20px; }
+    .lock-card p { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .lock-card input[type="password"] { width: 100%; min-width: 0; margin-bottom: 10px; }
+    .lock-error {
+      background: var(--err-bg);
+      color: var(--err);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 12px;
+      margin-bottom: 12px;
+      display: none;
+    }
   </style>
 </head>
 <body>
+  <div class="lock-overlay" id="lockOverlay" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+    <div class="lock-card">
+      <div class="row" style="margin-bottom:10px;">
+        <span class="brand-dot"></span>
+        <span class="tag">Protected</span>
+      </div>
+      <h1 id="lockTitle">Unlock Terranix Clockify</h1>
+      <p id="lockSubtitle">Enter your passphrase to open your dashboard data.</p>
+      <div class="lock-error" id="lockError" role="alert"></div>
+      <input type="password" id="lockPassInput" placeholder="Passphrase (min 8 characters)" autocomplete="current-password" />
+      <input type="password" id="lockPassConfirm" placeholder="Confirm passphrase" style="display:none;" autocomplete="new-password" />
+      <label class="row small" id="setupTouchIdWrap" style="display:none;gap:6px;margin-bottom:12px;">
+        <input type="checkbox" id="setupTouchIdChk" /> Enable Touch ID / macOS login unlock
+      </label>
+      <div class="row" style="gap:8px;">
+        <button class="primary" style="flex:1;" id="lockSubmitBtn">Unlock</button>
+        <button id="lockTouchIdBtn" style="display:none;">Touch ID</button>
+      </div>
+    </div>
+  </div>
+
   <header>
     <div class="brand">
       <span class="brand-dot"></span>
       Terranix Clockify Dashboard
-      <span class="tag">Tauri v2 + SQLite</span>
+      <span class="tag">Tauri v2 + SQLCipher</span>
     </div>
-    <div class="db-pill" id="dbPill">Loading...</div>
+    <div class="row" style="gap:8px;">
+      <div class="db-pill" id="dbPill">Loading...</div>
+      <button id="lockNowBtn" title="Lock app now">Lock</button>
+    </div>
   </header>
 
   <main>
@@ -217,34 +272,52 @@
     <section class="panel" role="tabpanel" aria-labelledby="tab-btn-database" id="tab-database">
       <div class="card">
         <h2>Create New SQLite DB</h2>
-        <p>Create a fresh versioned database in your chosen folder using the native macOS Save dialog.</p>
-        <div class="row">
+        <p>Create a fresh versioned database in your chosen folder. Add a password to encrypt it with <strong>SQLCipher AES-256</strong>.</p>
+        <div class="row" style="margin-bottom:10px;">
           <input type="text" id="newDbPath" placeholder="/path/to/terranix_dashboard.db" />
           <button onclick="pickSavePath('newDbPath', 'terranix_dashboard.db')">Choose...</button>
           <input type="text" id="newDbLabel" placeholder="Workspace label (e.g. Terranix FY26-27)" style="max-width:240px;" />
+        </div>
+        <div class="row">
+          <input type="password" id="newDbPassword" placeholder="Optional DB encryption password (AES-256)" style="max-width:360px;" />
           <button class="primary" onclick="createDb()">Create & Mount</button>
         </div>
       </div>
 
       <div class="card">
         <h2>Plug In (Open / Switch SQLite DB)</h2>
-        <p>Open any compatible <code>.db</code> file. Toggle Read-Only to safely inspect snapshots shared by colleagues.</p>
-        <div class="row">
+        <p>Open any compatible <code>.db</code> file (plain or SQLCipher encrypted). Toggle Read-Only to safely inspect snapshots shared by colleagues.</p>
+        <div class="row" style="margin-bottom:10px;">
           <input type="text" id="openDbPath" placeholder="/path/to/shared_snapshot.db" />
           <button onclick="pickOpenDb('openDbPath')">Browse...</button>
           <label class="row" style="gap:6px;"><input type="checkbox" id="openReadOnly" /> Read-Only</label>
+        </div>
+        <div class="row">
+          <input type="password" id="openDbPassword" placeholder="DB password (if encrypted)" style="max-width:360px;" />
           <button class="primary" onclick="openDb()">Plug In DB</button>
           <button class="danger" onclick="detachDb()">Detach</button>
         </div>
       </div>
 
       <div class="card">
-        <h2>Plug Out (Export Atomic Snapshot)</h2>
-        <p>Uses SQLite Online Backup API for a crash-safe copy. Optional sanitize strips billing rates, amounts, and emails.</p>
+        <h2>Encrypt Currently Mounted DB (AES-256)</h2>
+        <p>Convert an unencrypted SQLite DB into an AES-256 SQLCipher encrypted file (or change its encryption password). Keep a backup of this password — lost keys cannot be recovered.</p>
         <div class="row">
+          <input type="password" id="encryptDbPassword" placeholder="New DB password (min 8 chars)" style="max-width:360px;" />
+          <button class="primary" onclick="encryptDb()">Encrypt / Rekey DB</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Plug Out (Export Atomic Snapshot)</h2>
+        <p>Creates a safe copy for sharing. Optional sanitize strips billing rates/emails; optional sharing password encrypts the exported copy separately from your master password.</p>
+        <div class="row" style="margin-bottom:10px;">
           <input type="text" id="exportDbPath" placeholder="/path/to/shareable_snapshot.db" />
           <button onclick="pickSavePath('exportDbPath', 'terranix_snapshot.db')">Choose...</button>
           <label class="row" style="gap:6px;"><input type="checkbox" id="exportSanitize" /> Sanitize</label>
+        </div>
+        <div class="row">
+          <input type="password" id="exportDbPassword" placeholder="Optional sharing password (AES-256)" style="max-width:360px;" />
           <button class="primary" onclick="exportDb()">Export Snapshot</button>
         </div>
       </div>
@@ -290,6 +363,27 @@
     <!-- SETTINGS -->
     <section class="panel" role="tabpanel" aria-labelledby="tab-btn-settings" id="tab-settings">
       <div class="card">
+        <h2>App Lock & Touch ID</h2>
+        <p>Protect the app before opening with an Argon2id-hashed passphrase, progressive brute-force backoff, idle auto-lock, and optional macOS Touch ID.</p>
+        <div class="row" style="margin-bottom:12px;">
+          <label class="row small" style="gap:6px;">
+            Auto-lock after (minutes, 0 = off):
+            <input type="number" id="autoLockMinutes" min="0" max="240" value="15" style="width:80px;padding:6px 8px;border:1px solid var(--border);border-radius:7px;" />
+          </label>
+          <label class="row small" style="gap:6px;">
+            <input type="checkbox" id="touchIdEnabledChk" /> Enable Touch ID unlock
+          </label>
+          <span id="touchIdAvailBadge" class="badge badge-neutral">Checking</span>
+          <button class="primary" onclick="saveSecuritySettings()">Save Lock Settings</button>
+        </div>
+        <div class="row">
+          <input type="password" id="currPassInput" placeholder="Current passphrase" />
+          <input type="password" id="newPassInput" placeholder="New passphrase (min 8 chars)" />
+          <button onclick="changePassphrase()">Change Passphrase</button>
+        </div>
+      </div>
+
+      <div class="card">
         <h2>Workspace Folder</h2>
         <p>Points to your Clockify Dashboard folder containing HTML views, Excel exports, and Python sub-scripts.</p>
         <div class="row">
@@ -322,7 +416,136 @@
     const dialog = window.__TAURI__.dialog;
 
     let currentStatus = null;
+    let currentAuth = null;
     let jobTimer = null;
+    let lastHeartbeatAt = 0;
+
+    function renderLockOverlay(auth) {
+      currentAuth = auth;
+      const overlay = document.getElementById('lockOverlay');
+      const title = document.getElementById('lockTitle');
+      const sub = document.getElementById('lockSubtitle');
+      const confirmInp = document.getElementById('lockPassConfirm');
+      const setupTidWrap = document.getElementById('setupTouchIdWrap');
+      const submitBtn = document.getElementById('lockSubmitBtn');
+      const tidBtn = document.getElementById('lockTouchIdBtn');
+      const errEl = document.getElementById('lockError');
+      errEl.style.display = 'none';
+
+      if (auth.state === 'unlocked') {
+        overlay.classList.remove('visible');
+        return;
+      }
+      overlay.classList.add('visible');
+      if (auth.state === 'needs_setup') {
+        title.textContent = 'Set App Passphrase';
+        sub.textContent = 'Choose a passphrase (at least 8 characters) to lock Terranix Clockify Dashboard before opening.';
+        confirmInp.style.display = 'block';
+        setupTidWrap.style.display = auth.touch_id_available ? 'flex' : 'none';
+        submitBtn.textContent = 'Set Passphrase & Open';
+        tidBtn.style.display = 'none';
+      } else {
+        title.textContent = 'Unlock Terranix Clockify';
+        sub.textContent = 'Enter your passphrase to access your dashboards and SQLite database.';
+        confirmInp.style.display = 'none';
+        setupTidWrap.style.display = 'none';
+        submitBtn.textContent = 'Unlock';
+        tidBtn.style.display = (auth.touch_id_enabled && auth.touch_id_available) ? 'inline-block' : 'none';
+      }
+      setTimeout(() => document.getElementById('lockPassInput').focus(), 50);
+    }
+
+    function showLockError(msg) {
+      const el = document.getElementById('lockError');
+      el.textContent = msg;
+      el.style.display = 'block';
+    }
+
+    async function handleLockSubmit() {
+      const pass = document.getElementById('lockPassInput').value;
+      const errEl = document.getElementById('lockError');
+      errEl.style.display = 'none';
+      try {
+        let auth;
+        if (currentAuth && currentAuth.state === 'needs_setup') {
+          const conf = document.getElementById('lockPassConfirm').value;
+          if (pass !== conf) return showLockError('Passphrases do not match.');
+          const tid = document.getElementById('setupTouchIdChk').checked;
+          auth = await invoke('auth_setup', { passphrase: pass, touchIdEnabled: tid });
+        } else {
+          auth = await invoke('auth_unlock', { passphrase: pass });
+        }
+        document.getElementById('lockPassInput').value = '';
+        document.getElementById('lockPassConfirm').value = '';
+        renderLockOverlay(auth);
+        if (auth.state === 'unlocked') {
+          await loadAll();
+        }
+      } catch (e) {
+        showLockError(String(e));
+      }
+    }
+
+    async function handleTouchIdUnlock() {
+      try {
+        const auth = await invoke('auth_unlock_touchid');
+        renderLockOverlay(auth);
+        if (auth.state === 'unlocked') await loadAll();
+      } catch (e) {
+        showLockError(String(e));
+      }
+    }
+
+    async function lockNow() {
+      const auth = await invoke('auth_lock');
+      renderLockOverlay(auth);
+    }
+
+    document.getElementById('lockSubmitBtn').addEventListener('click', handleLockSubmit);
+    document.getElementById('lockTouchIdBtn').addEventListener('click', handleTouchIdUnlock);
+    document.getElementById('lockNowBtn').addEventListener('click', lockNow);
+    document.getElementById('lockPassInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') handleLockSubmit();
+    });
+    document.getElementById('lockPassConfirm').addEventListener('keydown', e => {
+      if (e.key === 'Enter') handleLockSubmit();
+    });
+
+    ['click', 'keydown', 'mousemove'].forEach(evt => {
+      document.addEventListener(evt, () => {
+        const now = Date.now();
+        if (currentAuth && currentAuth.state === 'unlocked' && now - lastHeartbeatAt > 20000) {
+          lastHeartbeatAt = now;
+          invoke('auth_heartbeat').then(a => {
+            if (a.state !== 'unlocked') renderLockOverlay(a);
+          }).catch(() => {});
+        }
+      }, { passive: true });
+    });
+
+    async function saveSecuritySettings() {
+      try {
+        const mins = parseInt(document.getElementById('autoLockMinutes').value || '15', 10);
+        const tid = document.getElementById('touchIdEnabledChk').checked;
+        const auth = await invoke('auth_update_settings', {
+          autoLockMinutes: Number.isFinite(mins) ? mins : 15,
+          touchIdEnabled: tid,
+        });
+        currentAuth = auth;
+        showToast('Lock settings saved.');
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    async function changePassphrase() {
+      const curr = document.getElementById('currPassInput').value;
+      const next = document.getElementById('newPassInput').value;
+      try {
+        await invoke('auth_change_passphrase', { current: curr, newPassphrase: next });
+        document.getElementById('currPassInput').value = '';
+        document.getElementById('newPassInput').value = '';
+        showToast('App passphrase updated.');
+      } catch (e) { showToast(String(e), true); }
+    }
 
     function escapeHtml(val) {
       return String(val ?? '')
@@ -344,7 +567,7 @@
         btn.setAttribute('aria-selected', 'true');
         document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
         if (btn.dataset.tab === 'batches') loadBatches();
-        if (btn.dataset.tab === 'settings') loadSecrets();
+        if (btn.dataset.tab === 'settings') { loadSecrets(); loadAuthSettings(); }
       });
     });
 
@@ -435,7 +658,10 @@
         const modeBadge = s.read_only
           ? `<span class="badge badge-warn">Read-Only</span>`
           : `<span class="badge badge-ok">Editable</span>`;
-        pill.innerHTML = `${modeBadge} <strong>${escapeHtml(s.db_name)}</strong> <span class="small">(${escapeHtml(fmtBytes(s.size_bytes))})</span>`;
+        const encBadge = s.encrypted
+          ? `<span class="badge badge-ok">AES-256</span>`
+          : `<span class="badge badge-neutral">Plain</span>`;
+        pill.innerHTML = `${modeBadge} ${encBadge} <strong>${escapeHtml(s.db_name)}</strong> <span class="small">(${escapeHtml(fmtBytes(s.size_bytes))})</span>`;
       }
 
       document.getElementById('warnings').innerHTML = (s.warnings || [])
@@ -518,28 +744,46 @@
 
     async function createDb() {
       try {
+        const pw = document.getElementById('newDbPassword').value;
         const s = await invoke('db_create', {
           path: document.getElementById('newDbPath').value,
           label: document.getElementById('newDbLabel').value || null,
+          password: pw || null,
         });
+        document.getElementById('newDbPassword').value = '';
         renderDbStatus(s);
-        showToast('Created and mounted SQLite DB.');
+        showToast(s.encrypted ? 'Created encrypted AES-256 SQLite DB.' : 'Created and mounted SQLite DB.');
         loadAll();
       } catch (e) { showToast(String(e), true); }
     }
 
     async function openDb() {
+      const pw = document.getElementById('openDbPassword').value;
       await quickOpen(
         document.getElementById('openDbPath').value,
-        document.getElementById('openReadOnly').checked
+        document.getElementById('openReadOnly').checked,
+        pw || null
       );
+      document.getElementById('openDbPassword').value = '';
     }
 
-    async function quickOpen(path, ro) {
+    async function quickOpen(path, ro, password = null) {
       try {
-        const s = await invoke('db_open', { path, readOnly: ro });
+        const s = await invoke('db_open', { path, readOnly: ro, password });
         renderDbStatus(s);
-        showToast('Database mounted.');
+        showToast(s.encrypted ? 'Encrypted database mounted.' : 'Database mounted.');
+        loadAll();
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    async function encryptDb() {
+      const pw = document.getElementById('encryptDbPassword').value;
+      if (!pw || pw.length < 8) return showToast('Enter a password of at least 8 characters.', true);
+      try {
+        const s = await invoke('db_encrypt', { newPassword: pw });
+        document.getElementById('encryptDbPassword').value = '';
+        renderDbStatus(s);
+        showToast('Database is now encrypted with SQLCipher AES-256.');
         loadAll();
       } catch (e) { showToast(String(e), true); }
     }
@@ -555,11 +799,14 @@
 
     async function exportDb() {
       try {
+        const pw = document.getElementById('exportDbPassword').value;
         const res = await invoke('db_export', {
           destPath: document.getElementById('exportDbPath').value,
           sanitize: document.getElementById('exportSanitize').checked,
+          exportPassword: pw || null,
         });
-        showToast(`Exported snapshot (${fmtBytes(res.size_bytes)}) to ${res.dest_path}`);
+        document.getElementById('exportDbPassword').value = '';
+        showToast(`Exported ${res.encrypted ? 'encrypted ' : ''}snapshot (${fmtBytes(res.size_bytes)}) to ${res.dest_path}`);
       } catch (e) { showToast(String(e), true); }
     }
 
@@ -678,7 +925,27 @@
       } catch (e) { showToast(String(e), true); }
     }
 
-    loadAll().catch(e => showToast(String(e), true));
+    async function loadAuthSettings() {
+      try {
+        const a = await invoke('auth_status');
+        currentAuth = a;
+        document.getElementById('autoLockMinutes').value = String(a.auto_lock_minutes ?? 15);
+        document.getElementById('touchIdEnabledChk').checked = !!a.touch_id_enabled;
+        const badge = document.getElementById('touchIdAvailBadge');
+        badge.textContent = a.touch_id_available ? 'Touch ID Available' : 'Unavailable';
+        badge.className = a.touch_id_available ? 'badge badge-ok' : 'badge badge-neutral';
+      } catch (e) { showToast(String(e), true); }
+    }
+
+    async function boot() {
+      const auth = await invoke('auth_status');
+      renderLockOverlay(auth);
+      if (auth.state === 'unlocked') {
+        await loadAll();
+      }
+    }
+
+    boot().catch(e => showToast(String(e), true));
   </script>
 </body>
 </html>
