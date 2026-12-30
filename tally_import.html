@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Terranix — Tally Import Utility</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="cockpit_core.css">
+  <style>
+    .ti-grid { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 16px; }
+    .ti-card { background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 14px; padding: 20px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); }
+    .ti-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+    .ti-step { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--text, #0f172a); }
+    .ti-num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: #0f172a; color: #fff; font-size: 12px; font-weight: 700; }
+    .ti-sub { font-size: 12.5px; color: var(--muted, #64748b); margin-bottom: 14px; }
+    .ti-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+    .ti-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: #334155; }
+    .ti-field select, .ti-field input[type="file"], .ti-field input[type="text"] {
+      padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; background: #fff; color: #0f172a; min-width: 190px;
+    }
+    .ti-btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px;
+      border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .ti-btn:hover { background: #f8fafc; }
+    .ti-btn.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .ti-btn.primary:hover { background: #1e293b; }
+    .ti-btn.success { background: #059669; color: #fff; border-color: #059669; }
+    .ti-btn.success:hover { background: #047857; }
+    .ti-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .ti-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
+    .ti-stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
+    .ti-stat-label { font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: .03em; }
+    .ti-stat-val { font-size: 17px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+    .ti-stat.ok .ti-stat-val { color: #047857; }
+    .ti-stat.warn .ti-stat-val { color: #b45309; }
+    .ti-stat.err .ti-stat-val { color: #b91c1c; }
+    .ti-months { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+    .ti-mchip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #cbd5e1;
+      border-radius: 8px; font-size: 12px; background: #fff; cursor: pointer; user-select: none;
+    }
+    .ti-mchip input { accent-color: #0f172a; }
+    .ti-table-wrap { max-height: 240px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 12px; }
+    .ti-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .ti-table th { position: sticky; top: 0; background: #f1f5f9; text-align: left; padding: 7px 9px; font-weight: 600; border-bottom: 1px solid #cbd5e1; }
+    .ti-table td { padding: 6px 9px; border-bottom: 1px solid #f1f5f9; }
+    .ti-msg { margin-top: 10px; padding: 9px 12px; border-radius: 8px; font-size: 12.5px; display: none; }
+    .ti-msg.show { display: block; }
+    .ti-msg.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+    .ti-msg.err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+    .ti-msg.info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+    .ti-hidden { display: none; }
+    .ti-pill { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #f1f5f9; color: #334155; }
+  </style>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" id="brand-logo"></div>
+        <span class="brand-title">Terranix Tally Import Utility</span>
+      </div>
+      <div class="topbar-right">
+        <a href="finance_cockpit.html" class="btn">Money &amp; Bills</a>
+        <a href="owner_cockpit.html" class="btn">Owner View</a>
+        <a href="executive_dashboard.html" class="btn">Dashboard</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+    <div class="ti-grid">
+
+      <!-- STEP 1: MASTER LEDGER LIST IMPORT -->
+      <section class="ti-card">
+        <div class="ti-head">
+          <div class="ti-step"><span class="ti-num">1</span> Master Ledger List</div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span class="ti-pill" id="clk-ledger-pill">Clockify: 0 ledgers</span>
+            <span class="ti-pill" id="pay-ledger-pill">Payment: 0 ledgers</span>
+          </div>
+        </div>
+        <div class="ti-sub">
+          Import Tally ledger lists from <strong>Excel (.xlsx/.xls)</strong>, <strong>CSV</strong> (choose exact columns), <strong>Plain Text (.txt)</strong>, or <strong>Tally XML (.xml)</strong>. Lists are saved locally in <code>tally_import_data/</code> (gitignored).
+        </div>
+
+        <div class="ti-row">
+          <label class="ti-field">Target List
+            <select id="ledger-kind" onchange="loadLedgerSummary()">
+              <option value="clockify">Clockify Ledgers (Projects &amp; Employees)</option>
+              <option value="payment">Payment Ledgers (Banks, Cards, Parties)</option>
+            </select>
+          </label>
+          <label class="ti-field">Ledger File (.xlsx, .xls, .csv, .txt, .xml)
+            <input type="file" id="ledger-file" accept=".xlsx,.xls,.csv,.txt,.xml">
+          </label>
+          <button class="ti-btn" onclick="inspectLedger()">Inspect File</button>
+          <button class="ti-btn" onclick="toggleLedgerPreview()">View Active List</button>
+        </div>
+
+        <!-- Column Mapper (shown after Inspect for Excel/CSV/TXT/XML) -->
+        <div id="ledger-mapper" class="ti-hidden" style="margin-top:14px; padding-top:14px; border-top:1px dashed #cbd5e1;">
+          <div class="ti-row" id="mapper-controls">
+            <label class="ti-field ti-hidden" id="wrap-sheet">Excel Sheet
+              <select id="map-sheet" onchange="inspectLedger(true)"></select>
+            </label>
+            <label class="ti-field" id="wrap-led-col">Ledger Name Column *
+              <select id="map-ledger-col"></select>
+            </label>
+            <label class="ti-field" id="wrap-alias-col">Clockify Alias Column (optional)
+              <select id="map-alias-col"></select>
+            </label>
+            <label class="ti-field" id="wrap-type-col">Type Column (optional)
+              <select id="map-type-col"></select>
+            </label>
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; padding-bottom:9px;">
+              <input type="checkbox" id="map-no-header"> First row has no header (col 1 only)
+            </label>
+            <button class="ti-btn primary" onclick="commitLedgerImport()">Import Ledger List</button>
+          </div>
+          <div class="ti-table-wrap" id="ledger-inspect-preview"></div>
+        </div>
+
+        <div id="ledger-active-wrap" class="ti-hidden" style="margin-top:14px;">
+          <input type="text" id="ledger-search" placeholder="Search active ledgers..." oninput="renderActiveLedgers()" style="padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; width:260px; font-size:12.5px;">
+          <div class="ti-table-wrap" id="ledger-active-table"></div>
+        </div>
+
+        <div class="ti-msg" id="msg-step1"></div>
+      </section>
+
+      <!-- STEP 2: STAGE 1 - GENERATE REVIEW EXCEL -->
+      <section class="ti-card">
+        <div class="ti-head">
+          <div class="ti-step"><span class="ti-num">2</span> Generate Review Excel (Stage 1)</div>
+          <button class="ti-btn ti-hidden" id="btn-dl-review" onclick="downloadReviewExcel()">Download Review Excel</button>
+        </div>
+        <div class="ti-sub">
+          Select months directly from the Clockify dashboard's collated data <strong>and/or</strong> upload Clockify summary CSVs or HDFC/Kotak/ICICI statements. Uses your imported aliases first, then exact normalized match — ambiguous entries go safely to <code>Suspense A/c</code>.
+        </div>
+
+        <div style="font-size:12px; font-weight:600; color:#334155;">Dashboard Collated Months</div>
+        <div class="ti-months" id="months-list">Loading available months...</div>
+
+        <div class="ti-row">
+          <label class="ti-field">Or Upload Raw Statements / Clockify CSVs
+            <input type="file" id="raw-files" multiple accept=".csv,.xls,.xlsx,.pdf">
+          </label>
+          <button class="ti-btn primary" onclick="generateReviewExcel()">Generate Review Excel</button>
+        </div>
+
+        <div class="ti-stats ti-hidden" id="stage1-stats"></div>
+        <div class="ti-msg" id="msg-step2"></div>
+      </section>
+
+      <!-- STEP 3: STAGE 2 - CHECK EXCEL & EXPORT TALLY XML -->
+      <section class="ti-card">
+        <div class="ti-head">
+          <div class="ti-step"><span class="ti-num">3</span> Check Excel &amp; Export Tally XML (Stage 2)</div>
+        </div>
+        <div class="ti-sub">
+          Upload your reviewed Excel file (or leave empty to check the review Excel just generated in Step 2). Pre-flight checks validate <code>Debit == Credit</code>, exact Tally ledger names, duplicates, and <code>Suspense A/c</code> rows before exporting UTF-16 LE BOM XML.
+        </div>
+
+        <div class="ti-row">
+          <label class="ti-field">Reviewed Excel (.xlsx) — optional if Step 2 ran
+            <input type="file" id="review-excel-file" accept=".xlsx,.xls">
+          </label>
+          <label class="ti-field">Tally Company Name
+            <input type="text" id="tally-company-name" value="Terranix Import" placeholder="Exact Tally company name">
+          </label>
+          <button class="ti-btn" onclick="checkReviewExcel()">Check Excel</button>
+          <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; padding-bottom:9px;">
+            <input type="checkbox" id="split-by-month"> Split per month (ZIP)
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; padding-bottom:9px; color:#b45309;">
+            <input type="checkbox" id="allow-issues"> Allow Suspense / Unknown
+          </label>
+          <button class="ti-btn success" onclick="exportTallyXml()">Export Tally XML</button>
+        </div>
+
+        <div class="ti-stats ti-hidden" id="stage2-stats"></div>
+        <div class="ti-table-wrap ti-hidden" id="suspense-table-wrap"></div>
+        <div class="ti-msg" id="msg-step3"></div>
+      </section>
+
+    </div>
+  </main>
+
+  <script src="cockpit_core.js"></script>
+  <script>
+    const fmtINR = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    let activeLedgersCache = [];
+    let lastReviewFilename = 'Tally_Clockify_Import.xlsx';
+    let lastInspectedFile = null;
+
+    function showMsg(id, kind, text) {
+      const el = document.getElementById(id);
+      el.className = 'ti-msg show ' + kind;
+      el.textContent = text;
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    async function loadLedgerSummary() {
+      const kind = document.getElementById('ledger-kind').value;
+      for (const k of ['clockify', 'payment']) {
+        const res = await fetch('/api/tally/ledgers?kind=' + k);
+        const data = await res.json();
+        const label = k === 'clockify' ? 'Clockify' : 'Payment';
+        const pill = document.getElementById(k === 'clockify' ? 'clk-ledger-pill' : 'pay-ledger-pill');
+        pill.textContent = `${label}: ${data.ledger_count} ledgers` + (data.alias_count ? ` (${data.alias_count} aliases)` : '');
+        if (k === kind) activeLedgersCache = data.ledgers || [];
+      }
+      renderActiveLedgers();
+    }
+
+    function toggleLedgerPreview() {
+      document.getElementById('ledger-active-wrap').classList.toggle('ti-hidden');
+      renderActiveLedgers();
+    }
+
+    function renderActiveLedgers() {
+      const q = (document.getElementById('ledger-search').value || '').toLowerCase();
+      const rows = activeLedgersCache.filter(l => l.toLowerCase().includes(q));
+      const html = '<table class="ti-table"><thead><tr><th>#</th><th>Exact Tally Ledger Name</th></tr></thead><tbody>' +
+        rows.slice(0, 400).map((l, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(l)}</td></tr>`).join('') +
+        '</tbody></table>';
+      document.getElementById('ledger-active-table').innerHTML = html;
+    }
+
+    async function inspectLedger(keepSheet = false) {
+      const inp = document.getElementById('ledger-file');
+      const file = inp.files[0];
+      if (!file) { showMsg('msg-step1', 'err', 'Please select a ledger file first.'); return; }
+      lastInspectedFile = file;
+
+      const fd = new FormData();
+      fd.append('file', file);
+      if (keepSheet) fd.append('sheet_name', document.getElementById('map-sheet').value);
+
+      const res = await fetch('/api/tally/inspect-ledger', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) { showMsg('msg-step1', 'err', data.error || 'Failed to inspect file.'); return; }
+
+      document.getElementById('ledger-mapper').classList.remove('ti-hidden');
+      const previewEl = document.getElementById('ledger-inspect-preview');
+
+      if (data.requires_column_selection) {
+        const sheetWrap = document.getElementById('wrap-sheet');
+        if (data.sheets && data.sheets.length > 0) {
+          sheetWrap.classList.remove('ti-hidden');
+          document.getElementById('map-sheet').innerHTML = data.sheets.map(s =>
+            `<option value="${escapeHtml(s)}" ${s === data.selected_sheet ? 'selected' : ''}>${escapeHtml(s)}</option>`
+          ).join('');
+        } else {
+          sheetWrap.classList.add('ti-hidden');
+        }
+        document.getElementById('wrap-led-col').classList.remove('ti-hidden');
+        document.getElementById('wrap-alias-col').classList.remove('ti-hidden');
+        document.getElementById('wrap-type-col').classList.remove('ti-hidden');
+
+        const opts = data.columns.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        const optNone = '<option value="">(None)</option>' + opts;
+        const ledSel = document.getElementById('map-ledger-col');
+        const alSel = document.getElementById('map-alias-col');
+        const tySel = document.getElementById('map-type-col');
+        ledSel.innerHTML = opts;
+        alSel.innerHTML = optNone;
+        tySel.innerHTML = optNone;
+        if (data.suggested) {
+          if (data.suggested.ledger_col) ledSel.value = data.suggested.ledger_col;
+          if (data.suggested.alias_col) alSel.value = data.suggested.alias_col;
+          if (data.suggested.type_col) tySel.value = data.suggested.type_col;
+        }
+        const th = '<tr>' + data.columns.map(c => `<th>${escapeHtml(c)}</th>`).join('') + '</tr>';
+        const tb = data.sample_rows.map(r => '<tr>' + data.columns.map(c => `<td>${escapeHtml(r[c])}</td>`).join('') + '</tr>').join('');
+        previewEl.innerHTML = `<table class="ti-table"><thead>${th}</thead><tbody>${tb}</tbody></table>`;
+        showMsg('msg-step1', 'info', `Detected ${data.row_count} rows in ${data.filename}. Confirm the column mapping above and click "Import Ledger List".`);
+      } else {
+        document.getElementById('wrap-sheet').classList.add('ti-hidden');
+        document.getElementById('wrap-led-col').classList.add('ti-hidden');
+        document.getElementById('wrap-alias-col').classList.add('ti-hidden');
+        document.getElementById('wrap-type-col').classList.add('ti-hidden');
+        const rows = (data.preview_ledgers || []).map((l, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(l)}</td></tr>`).join('');
+        previewEl.innerHTML = `<table class="ti-table"><thead><tr><th>#</th><th>Detected Ledger (${escapeHtml((data.format || '').toUpperCase())})</th></tr></thead><tbody>${rows}</tbody></table>`;
+        showMsg('msg-step1', 'info', `Found ${data.row_count} unique ledgers in ${data.filename}. Click "Import Ledger List" to activate.`);
+      }
+    }
+
+    async function commitLedgerImport() {
+      const file = lastInspectedFile || document.getElementById('ledger-file').files[0];
+      if (!file) { showMsg('msg-step1', 'err', 'Inspect a file first.'); return; }
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('kind', document.getElementById('ledger-kind').value);
+      fd.append('sheet_name', document.getElementById('map-sheet').value || '');
+      fd.append('ledger_col', document.getElementById('map-ledger-col').value || '');
+      fd.append('alias_col', document.getElementById('map-alias-col').value || '');
+      fd.append('type_col', document.getElementById('map-type-col').value || '');
+      fd.append('no_header', document.getElementById('map-no-header').checked ? 'true' : 'false');
+
+      const res = await fetch('/api/tally/import-ledger', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) { showMsg('msg-step1', 'err', data.error || 'Import failed.'); return; }
+      showMsg('msg-step1', 'ok', `Imported ${data.ledger_count} ledgers (${data.alias_count} Clockify aliases) from ${data.source_file}.`);
+      await loadLedgerSummary();
+    }
+
+    async function loadMonths() {
+      const res = await fetch('/api/tally/months');
+      const data = await res.json();
+      const wrap = document.getElementById('months-list');
+      if (!data.months || data.months.length === 0) {
+        wrap.textContent = 'No collated months found. You can still upload Clockify CSVs below.';
+        return;
+      }
+      wrap.innerHTML = data.months.map(m =>
+        `<label class="ti-mchip"><input type="checkbox" class="month-cb" value="${escapeHtml(m.ym)}"> <strong>${escapeHtml(m.ym)}</strong> <span style="color:#64748b">(${escapeHtml(m.rows)} rows · ${fmtINR(m.amount)})</span></label>`
+      ).join('');
+    }
+
+    function renderStats(elId, c) {
+      const el = document.getElementById(elId);
+      el.classList.remove('ti-hidden');
+      const imbCls = Math.abs(c.imbalance) < 0.01 ? 'ok' : 'err';
+      const suspCls = c.suspense_count === 0 ? 'ok' : 'warn';
+      const unkCls = (c.unknown_ledgers || []).length === 0 ? 'ok' : 'err';
+      const clkCards = c.has_clockify ? `
+        <div class="ti-stat"><div class="ti-stat-label">Clockify Journal Dr</div><div class="ti-stat-val">${fmtINR(c.clockify_debit)}</div></div>
+        <div class="ti-stat"><div class="ti-stat-label">Clockify Journal Cr</div><div class="ti-stat-val">${fmtINR(c.clockify_credit)}</div></div>
+        <div class="ti-stat ${imbCls}"><div class="ti-stat-label">Journal Imbalance</div><div class="ti-stat-val">${fmtINR(c.imbalance)}</div></div>` : '';
+      const bankCards = c.has_bank ? `
+        <div class="ti-stat"><div class="ti-stat-label">Bank Payments (Dr)</div><div class="ti-stat-val">${fmtINR(c.bank_debit)}</div></div>
+        <div class="ti-stat"><div class="ti-stat-label">Bank Receipts (Cr)</div><div class="ti-stat-val">${fmtINR(c.bank_credit)}</div></div>` : '';
+      el.innerHTML = `
+        <div class="ti-stat"><div class="ti-stat-label">Clockify / Bank Rows</div><div class="ti-stat-val">${c.clockify_rows} / ${c.bank_rows}</div></div>
+        ${clkCards}
+        ${bankCards}
+        <div class="ti-stat ${suspCls}"><div class="ti-stat-label">Suspense Rows</div><div class="ti-stat-val">${c.suspense_count} (${fmtINR(c.suspense_amount)})</div></div>
+        <div class="ti-stat ${unkCls}"><div class="ti-stat-label">Unknown Ledgers</div><div class="ti-stat-val">${(c.unknown_ledgers || []).length}</div></div>
+      `;
+    }
+
+    async function generateReviewExcel() {
+      const months = Array.from(document.querySelectorAll('.month-cb:checked')).map(cb => cb.value);
+      const rawFiles = document.getElementById('raw-files').files;
+      if (months.length === 0 && rawFiles.length === 0) {
+        showMsg('msg-step2', 'err', 'Select at least one month or upload a raw CSV/statement file.');
+        return;
+      }
+      const fd = new FormData();
+      if (months.length > 0) fd.append('months', months.join(','));
+      for (const f of rawFiles) fd.append('files', f);
+
+      showMsg('msg-step2', 'info', 'Generating exact Tallyimport review Excel...');
+      const res = await fetch('/api/tally/generate-excel', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) { showMsg('msg-step2', 'err', data.error || 'Generation failed.'); return; }
+
+      lastReviewFilename = data.filename || 'Tally_Clockify_Import.xlsx';
+      document.getElementById('btn-dl-review').classList.remove('ti-hidden');
+      renderStats('stage1-stats', data.check);
+      const skippedNote = (data.skipped_files && data.skipped_files.length)
+        ? ` Skipped files: ${data.skipped_files.join('; ')}.`
+        : '';
+      const sr = data.skipped_rows || {};
+      const srParts = [];
+      if (sr.zero_rows) srParts.push(`${sr.zero_rows} zero-amount`);
+      if (sr.negative_rows) srParts.push(`${sr.negative_rows} negative/reversal`);
+      if (sr.invalid_rows) srParts.push(`${sr.invalid_rows} invalid`);
+      const srNote = srParts.length ? ` Excluded rows: ${srParts.join(', ')}.` : '';
+      showMsg('msg-step2', 'ok', `Ready: ${lastReviewFilename}. Download to review/adjust dropdowns, or jump straight to Step 3.${skippedNote}${srNote}`);
+    }
+
+    function downloadReviewExcel() {
+      window.location.href = '/api/tally/download-review?filename=' + encodeURIComponent(lastReviewFilename);
+    }
+
+    async function checkReviewExcel() {
+      const fd = new FormData();
+      const f = document.getElementById('review-excel-file').files[0];
+      if (f) fd.append('excel_file', f);
+
+      const res = await fetch('/api/tally/check-excel', { method: 'POST', body: fd });
+      const c = await res.json();
+      if (!res.ok) { showMsg('msg-step3', 'err', c.error || 'Check failed.'); return; }
+
+      renderStats('stage2-stats', c);
+      const sw = document.getElementById('suspense-table-wrap');
+      if (c.suspense_items && c.suspense_items.length > 0) {
+        sw.classList.remove('ti-hidden');
+        sw.innerHTML = '<table class="ti-table"><thead><tr><th>Date</th><th>Description</th><th>Debit Ledger</th><th>Credit Ledger</th><th>Amount</th></tr></thead><tbody>' +
+          c.suspense_items.map(r => `<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.description)}</td><td>${escapeHtml(r.ledger_from)}</td><td>${escapeHtml(r.ledger_to)}</td><td>${fmtINR(r.amount)}</td></tr>`).join('') +
+          '</tbody></table>';
+      } else {
+        sw.classList.add('ti-hidden');
+      }
+      const unkTxt = c.unknown_ledgers && c.unknown_ledgers.length ? ` Unknown ledgers: ${c.unknown_ledgers.join(', ')}.` : '';
+      const fwTxt = c.formula_warnings && c.formula_warnings.length ? ` WARNING: ${c.formula_warnings.length} formula-like cell(s) detected.` : '';
+      const cls = (c.imbalance === 0 && (!c.unknown_ledgers || c.unknown_ledgers.length === 0) && (!c.formula_warnings || c.formula_warnings.length === 0)) ? 'ok' : 'info';
+      showMsg('msg-step3', cls, `Checked ${c.filename}: ${c.clockify_rows + c.bank_rows} rows across ${(c.months || []).join(', ')}. Duplicates: ${c.duplicate_count}.${unkTxt}${fwTxt}`);
+    }
+
+    async function exportTallyXml() {
+      const fd = new FormData();
+      const f = document.getElementById('review-excel-file').files[0];
+      if (f) fd.append('excel_file', f);
+      fd.append('split_by_month', document.getElementById('split-by-month').checked ? 'true' : 'false');
+      fd.append('company_name', (document.getElementById('tally-company-name').value || '').trim());
+      fd.append('allow_issues', document.getElementById('allow-issues').checked ? 'true' : 'false');
+
+      showMsg('msg-step3', 'info', 'Generating verified UTF-16 LE Tally XML...');
+      const res = await fetch('/api/tally/export-xml', { method: 'POST', body: fd });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: 'XML export failed.' }));
+        showMsg('msg-step3', 'err', err.error || 'XML export failed.');
+        return;
+      }
+      const blob = await res.blob();
+      const cd = res.headers.get('Content-Disposition') || '';
+      const m = cd.match(/filename="?([^"]+)"?/);
+      const fname = m ? m[1] : 'Tally_Clockify_Import.xml';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showMsg('msg-step3', 'ok', `Downloaded verified Tally XML: ${fname} (${blob.size.toLocaleString()} bytes).`);
+    }
+
+    // Init
+    if (window.CockpitCore && window.CockpitCore.ic) {
+      document.getElementById('brand-logo').innerHTML = window.CockpitCore.ic('landmark', 17);
+    }
+    loadLedgerSummary();
+    loadMonths();
+  </script>
+</body>
+
+</html>

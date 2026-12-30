@@ -17,6 +17,7 @@ deploy/cloud.env
 *.dump
 *.backup
 /uploads/
+tally_import_data/
 
 # Tauri & Rust build artifacts
 tauri_app/src-tauri/target/
